@@ -290,7 +290,9 @@ function listen(server, port, callback) {
 }
 
 function endSession(message) {
-  if (!session || (message && session.message !== message)) return;
+  if (!session) return;
+  // A cancelled message is a new object with the token of the first one.
+  if (message && message.uniqueToken !== session.message.uniqueToken) return;
   var ended = session;
   session = null;
   Object.keys(ended.searches).forEach(function (id) {

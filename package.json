@@ -1,6 +1,6 @@
 {
   "name": "youtube-webos",
-  "version": "0.5.3",
+  "version": "0.6.0",
   "description": "Ad-free YouTube app for webOS",
   "type": "module",
   "main": "index.js",
@@ -11,6 +11,7 @@
     "deploy": "node tools/deploy.js",
     "inspect": "ares-inspect youtube.leanback.v4",
     "launch": "ares-launch youtube.leanback.v4",
+    "homebrew": "node tools/gen-homebrew.cjs homebrew",
     "manifest": "node tools/gen-manifest.cjs youtube.leanback.v4.manifest.json",
     "prepare": "husky",
     "test:compat": "es-check",

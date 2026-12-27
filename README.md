@@ -56,6 +56,12 @@ Press the green button on the remote, choose **Whitelist**, and scan the QR
 code. The TV only accepts connections while that screen is open. A PIN can be
 set on the phone page.
 
+To install it with the Homebrew Channel, add this repository in its settings:
+
+```
+https://raw.githubusercontent.com/trieutv5555/youtube-webos/webos-goi/apps.json
+```
+
 ## Installation
 
 You can install the app using one of the following methods:
