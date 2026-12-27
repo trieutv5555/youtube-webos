@@ -122,6 +122,8 @@
   /** The list for the YouTube app: only what it needs. */
   function openYouTube() {
     var whitelist = {
+      // Tells a new list from one the YouTube app has already.
+      time: Date.now(),
       mode: state.mode,
       channels: state.channels.map(function (channel) {
         return { id: channel.id, name: channel.name };

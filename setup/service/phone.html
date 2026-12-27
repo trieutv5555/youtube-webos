@@ -181,9 +181,7 @@
         <button id="mode-whitelist" type="button">Chỉ kênh được duyệt</button>
       </div>
       <p class="dim" id="mode-note"></p>
-      <button id="open" class="main" type="button">
-        Áp dụng và mở YouTube trên TV
-      </button>
+      <button id="open" class="main" type="button">Mở YouTube trên TV</button>
 
       <h2>Thêm kênh</h2>
       <form id="search-form">
@@ -345,6 +343,9 @@
             : state.channels.length
               ? 'TV chỉ hiện và phát các kênh bên dưới.'
               : 'Danh sách đang trống nên TV sẽ không phát được video nào.';
+          $('open').textContent = whitelist
+            ? 'Mở YouTube: chỉ ' + state.channels.length + ' kênh được duyệt'
+            : 'Mở YouTube AdFree gốc';
           $('channels-title').textContent =
             'Kênh được duyệt (' + state.channels.length + ')';
           $('channels-empty').hidden = state.channels.length > 0;

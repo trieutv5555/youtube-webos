@@ -1,6 +1,12 @@
-/** Takes the list from the setup app, and says where to change it. */
+/*global __YTAF_VERSION__*/
+/** Applies the list the setup app sends, and shows which one is in use. */
 import { showNotification } from './ui.js';
-import { isWhitelistMode, setState, toState } from './whitelist.js';
+import {
+  getState,
+  isWhitelistMode,
+  receiveList,
+  startedWithList
+} from './whitelist.js';
 import { refreshHome } from './whitelist-home.js';
 
 const MAX_WAIT_FOR_HOME = 10000;
@@ -10,17 +16,18 @@ function reloadApp() {
   window.location.reload();
 }
 
-/**
- * A launch by the setup app while this app was already open. Listened for here
- * because userScript.ts only gets to its own listener once the player is there.
- */
-function handleRelaunch(evt) {
-  const state = toState(evt.detail?.ytafWhitelist);
-  if (!state) return;
-  evt.stopImmediatePropagation();
+function describeList() {
+  return isWhitelistMode()
+    ? `chỉ ${getState().channels.length} kênh được duyệt`
+    : 'YouTube AdFree gốc';
+}
 
-  setState(state);
-  showNotification('Đang áp dụng danh sách kênh…');
+/** @returns {boolean} whether there was a new list */
+function applyNewList(detail) {
+  if (!receiveList(detail)) return false;
+
+  updateNote();
+  showNotification(`Đang áp dụng: ${describeList()}`);
   if (isWhitelistMode()) {
     // The home page is made of these, so have them ready.
     setTimeout(reloadApp, MAX_WAIT_FOR_HOME);
@@ -28,13 +35,38 @@ function handleRelaunch(evt) {
   } else {
     reloadApp();
   }
+  return true;
 }
 
-document.addEventListener('webOSRelaunch', handleRelaunch, true);
+// Listened for here because userScript.ts only gets to its own listener once
+// the player is there.
+document.addEventListener(
+  'webOSRelaunch',
+  (evt) => {
+    if (applyNewList(evt.detail)) evt.stopImmediatePropagation();
+  },
+  true
+);
+
+// In case the TV brings the app to the front without that event.
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) {
+    applyNewList();
+    setTimeout(applyNewList, 1000);
+  }
+});
 
 const note = document.createElement('div');
 note.className = 'ytaf-ui-sponsor';
-note.textContent = `${
-  isWhitelistMode() ? 'Chỉ kênh được duyệt' : 'YouTube AdFree gốc'
-} - mở app YouTube Whitelist trên TV để đổi`;
 document.querySelector('.ytaf-ui-container').appendChild(note);
+
+function updateNote() {
+  const { time } = getState();
+  const received = time
+    ? `nhận lúc ${new Date(time).toLocaleString('vi-VN')}`
+    : 'chưa nhận danh sách nào';
+  note.textContent = `Bản ${__YTAF_VERSION__} - ${describeList()} (${received}). Mở app YouTube Whitelist để đổi.`;
+}
+
+updateNote();
+if (startedWithList) showNotification(`Đã áp dụng: ${describeList()}`);

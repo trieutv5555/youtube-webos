@@ -2,6 +2,8 @@ const CONTENT_INTENT_REGEX = /^.+(?=Content)/g;
 
 /** Start of the URL hash that carries a list from the setup app. */
 export const WHITELIST_HASH = '#/?ytaf_whitelist=';
+/** Start of the window name that carries it as well. */
+export const WHITELIST_NAME = 'ytaf-whitelist:';
 
 export function extractLaunchParams() {
   if (window.launchParams) {
@@ -86,8 +88,10 @@ export function handleLaunch(params) {
     default: {
       console.info('Default launch');
       if (ytafWhitelist) {
-        ytURL.hash =
-          WHITELIST_HASH + encodeURIComponent(JSON.stringify(ytafWhitelist));
+        const list = JSON.stringify(ytafWhitelist);
+        ytURL.hash = WHITELIST_HASH + encodeURIComponent(list);
+        // YouTube's code may change the hash before ours gets to read it.
+        window.name = WHITELIST_NAME + list;
       }
     }
   }

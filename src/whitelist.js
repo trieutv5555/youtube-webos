@@ -13,7 +13,7 @@
  *    listed is marked unplayable there, however the video was opened.
  */
 
-import { WHITELIST_HASH as HASH_PREFIX } from './utils';
+import { WHITELIST_HASH, WHITELIST_NAME } from './utils';
 
 const STORAGE_KEY = 'ytaf-whitelist';
 const CHANNEL_ID = /^UC[\w-]{22}$/;
@@ -29,7 +29,8 @@ const MAX_REMEMBERED = 500;
 /**
  * @typedef {{
  *   mode: 'original' | 'whitelist',
- *   channels: Channel[]
+ *   channels: Channel[],
+ *   time?: number
  * }} WhitelistState
  */
 
@@ -55,31 +56,14 @@ function loadState() {
 }
 
 /**
- * The list that index.js puts in the URL when the setup app opens this one.
- * Taken out before YouTube's own code runs.
- */
-function takeStateFromUrl() {
-  const { hash, pathname, search } = window.location;
-  const at = hash.indexOf(HASH_PREFIX);
-  if (at !== 0) return null;
-  window.history.replaceState(null, '', `${pathname}${search}#/`);
-  try {
-    return toState(
-      parseUnfiltered(decodeURIComponent(hash.slice(HASH_PREFIX.length)))
-    );
-  } catch (err) {
-    console.warn('[whitelist] Could not read the list in the URL:', err);
-    return null;
-  }
-}
-
-/**
  * Checks a list that came from outside.
  * @returns {WhitelistState | null}
  */
-export function toState(value) {
+function toState(value) {
   if (!value || !Array.isArray(value.channels)) return null;
   return {
+    // When the setup app sent it.
+    time: Number(value.time) || 0,
     mode: value.mode === 'whitelist' ? 'whitelist' : 'original',
     channels: value.channels.filter(
       (channel) =>
@@ -113,8 +97,63 @@ export function setState(next) {
   }
 }
 
-const stateFromUrl = takeStateFromUrl();
-if (stateFromUrl) setState(stateFromUrl);
+function parseList(text) {
+  try {
+    return parseUnfiltered(text);
+  } catch (err) {
+    console.warn('[whitelist] Could not read a list:', err);
+    return null;
+  }
+}
+
+/**
+ * Takes the list the setup app gave with the launch, if it is a new one.
+ *
+ * It can come by several ways, as not all of them work on all TVs: in the
+ * launch event, in `window.launchParams`, which webOS sets in every page of the
+ * app, and in the window's name and the URL's hash, set by index.js.
+ * @param {unknown} [detail] of a launch event
+ * @returns {boolean} whether there was a new list
+ */
+export function receiveList(detail) {
+  const lists = [];
+  const addParams = (params) => {
+    const parsed = typeof params === 'string' ? parseList(params) : params;
+    lists.push(parsed?.ytafWhitelist);
+  };
+
+  if (detail) addParams(detail);
+  if (window.launchParams) addParams(window.launchParams);
+
+  if (window.name.indexOf(WHITELIST_NAME) === 0) {
+    lists.push(parseList(window.name.slice(WHITELIST_NAME.length)));
+    window.name = '';
+  }
+
+  const { hash, pathname, search } = window.location;
+  if (hash.indexOf(WHITELIST_HASH) === 0) {
+    window.history.replaceState(null, '', `${pathname}${search}#/`);
+    try {
+      lists.push(
+        parseList(decodeURIComponent(hash.slice(WHITELIST_HASH.length)))
+      );
+    } catch (err) {
+      console.warn('[whitelist] Could not decode the hash:', err);
+    }
+  }
+
+  // `launchParams` stays the same until the next launch, so go by the time.
+  const newest = lists
+    .map(toState)
+    .filter((list) => list && list.time > (state.time || 0))
+    .sort((a, b) => b.time - a.time)[0];
+  if (!newest) return false;
+  setState(newest);
+  return true;
+}
+
+/** Whether this page was opened with a new list. */
+export const startedWithList = receiveList();
 
 export function isWhitelistMode() {
   return state.mode === 'whitelist';
