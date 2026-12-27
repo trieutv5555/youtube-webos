@@ -11,29 +11,37 @@ import {
   normalizeName,
   parseUnfiltered,
   readTile,
-  setRows
+  setRows,
+  textOf
 } from './whitelist.js';
 
-const STORAGE_KEY = 'ytaf-whitelist-home';
+const STORAGE_KEY = 'ytaf-whitelist-rows';
+const OLD_STORAGE_KEY = 'ytaf-whitelist-home';
 const RELOADED_KEY = 'ytaf-whitelist-reloaded';
 const MAX_AGE = 60 * 60 * 1000;
-const MAX_TILES = 20;
-const MAX_CACHED_CHANNELS = 40;
 const PARALLEL_REQUESTS = 3;
+// With many channels, the later ones get short rows: drawing thousands of
+// videos at once is too much for a TV.
+const MAX_VIDEOS = 1500;
+const SHORT_ROW = 20;
 
-// What a tile needs to be drawn and opened. Without its menu, which leads to
-// other places.
-const TILE_KEYS = [
-  'contentId',
-  'contentType',
-  'header',
-  'metadata',
-  'onSelectCommand',
-  'style'
-];
+/**
+ * What is kept of a video; its tile is made from this.
+ * @typedef {{
+ *   id: string, title: string, info: string, length: string, image: string
+ * }} Video
+ */
+/**
+ * @typedef {{
+ *   time: number,
+ *   videos: Video[],
+ *   token?: string,
+ *   later?: Video[]
+ * }} Row `token` gets the videos after these, `later` are those got since
+ */
 
-/** A channel's page as the TV app gets it. */
-async function fetchChannelPage(channelId) {
+/** Asks YouTube for a page as its TV app does. */
+async function fetchPage(browseId) {
   const config = window.ytcfg?.d?.();
   const client = config?.INNERTUBE_CONTEXT?.client;
   if (!client) throw new Error('TV client config not found');
@@ -45,17 +53,18 @@ async function fetchChannelPage(channelId) {
       'X-YouTube-Client-Name': String(config.INNERTUBE_CONTEXT_CLIENT_NAME),
       'X-YouTube-Client-Version': String(client.clientVersion)
     },
-    body: JSON.stringify({ context: { client }, browseId: channelId })
+    body: JSON.stringify({ context: { client }, browseId })
   });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return parseUnfiltered(await response.text());
 }
 
-/** @type {Record<string, { time: number, tiles: unknown[] }>} */
+/** @type {Record<string, Row>} */
 let cache = loadCache();
 
 function loadCache() {
   try {
+    window.localStorage.removeItem(OLD_STORAGE_KEY);
     return parseUnfiltered(window.localStorage.getItem(STORAGE_KEY)) || {};
   } catch (err) {
     console.warn('[whitelist] Could not read the cached rows:', err);
@@ -65,8 +74,10 @@ function loadCache() {
 
 function saveCache() {
   const kept = {};
-  for (const { id } of getState().channels.slice(0, MAX_CACHED_CHANNELS)) {
-    if (cache[id]) kept[id] = cache[id];
+  for (const { id } of getState().channels) {
+    if (!cache[id]) continue;
+    const { time, videos, token } = cache[id];
+    kept[id] = { time, videos, token };
   }
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(kept));
@@ -77,49 +88,171 @@ function saveCache() {
   }
 }
 
-function collectVideos(node, found = [], depth = 0) {
+function collectTiles(node, found = [], depth = 0) {
   if (!node || typeof node !== 'object' || depth > 25) return found;
   if (node.tileRenderer || node.lockupViewModel) {
-    if (readTile(node)?.watchEndpoint) found.push(node);
+    if (readTile(node)?.videoId) found.push(node);
     return found;
   }
-  for (const key in node) collectVideos(node[key], found, depth + 1);
+  for (const key in node) collectTiles(node[key], found, depth + 1);
   return found;
 }
 
-function trimTile(item) {
-  if (!item.tileRenderer) return item;
-  const tile = {};
-  for (const key of TILE_KEYS) {
-    if (item.tileRenderer[key] !== undefined)
-      tile[key] = item.tileRenderer[key];
+/** Finds the token for the next part of a list. */
+function findToken(node, depth = 0) {
+  if (!node || typeof node !== 'object' || depth > 25) return undefined;
+  const token =
+    node.nextContinuationData?.continuation ||
+    node.continuationItemRenderer?.continuationEndpoint?.continuationCommand
+      ?.token;
+  if (token) return token;
+  for (const key in node) {
+    const found = findToken(node[key], depth + 1);
+    if (found) return found;
   }
-  return { tileRenderer: tile };
+  return undefined;
 }
 
-/** The channel's own videos; its page shows those of other channels too. */
-export function pickTiles(page, channel) {
+/** @returns {Video} */
+function toVideo(item) {
+  const { videoId } = readTile(item);
+  let title, info, overlays, images;
+
+  if (item.tileRenderer) {
+    const { header, metadata } = item.tileRenderer;
+    const meta = metadata?.tileMetadataRenderer;
+    title = textOf(meta?.title);
+    // The first line is the channel's name.
+    info = (meta?.lines || [])
+      .slice(1)
+      .map(({ lineRenderer }) =>
+        (lineRenderer?.items || [])
+          .map(({ lineItemRenderer }) => textOf(lineItemRenderer?.text))
+          .join('')
+      )
+      .join(' ');
+    overlays = header?.tileHeaderRenderer?.thumbnailOverlays;
+    images = header?.tileHeaderRenderer?.thumbnail?.thumbnails;
+  } else {
+    const meta = item.lockupViewModel.metadata?.lockupMetadataViewModel;
+    title = textOf(meta?.title);
+    info = (
+      meta?.metadata?.contentMetadataViewModel?.metadataRows?.slice(1) || []
+    )
+      .map(({ metadataParts }) =>
+        (metadataParts || []).map(({ text }) => textOf(text)).join(' • ')
+      )
+      .join(' ');
+    images =
+      item.lockupViewModel.contentImage?.thumbnailViewModel?.image?.sources;
+  }
+
+  const status = (overlays || [])
+    .map((overlay) => overlay.thumbnailOverlayTimeStatusRenderer)
+    .find(Boolean);
+  return {
+    id: videoId,
+    title,
+    info,
+    length: textOf(status?.text),
+    image: images?.[images.length - 1]?.url || ''
+  };
+}
+
+function toVideos(items) {
   const seen = new Set();
-  const videos = collectVideos(page.contents).filter((item) => {
-    const { videoId } = readTile(item);
-    if (seen.has(videoId)) return false;
-    seen.add(videoId);
+  return items.map(toVideo).filter(({ id }) => {
+    if (seen.has(id)) return false;
+    seen.add(id);
     return true;
   });
+}
 
-  const own = videos.filter((item) => {
+function createLine(text) {
+  return {
+    lineRenderer: { items: [{ lineItemRenderer: { text: toText(text) } }] }
+  };
+}
+
+function toText(text) {
+  return { runs: [{ text }] };
+}
+
+/** @param {Video} video */
+function createTile(channel, { id, title, info, length, image }) {
+  const url = image || `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
+  return {
+    tileRenderer: {
+      style: 'TILE_STYLE_YTLR_DEFAULT',
+      contentType: 'TILE_CONTENT_TYPE_VIDEO',
+      contentId: id,
+      header: {
+        tileHeaderRenderer: {
+          thumbnail: { thumbnails: [{ url, width: 320, height: 180 }] },
+          thumbnailOverlays: length
+            ? [
+                {
+                  thumbnailOverlayTimeStatusRenderer: {
+                    text: toText(length),
+                    style: 'DEFAULT'
+                  }
+                }
+              ]
+            : []
+        }
+      },
+      metadata: {
+        tileMetadataRenderer: {
+          title: toText(title),
+          lines: [channel.name, info].filter(Boolean).map(createLine)
+        }
+      },
+      onSelectCommand: { watchEndpoint: { videoId: id } }
+    }
+  };
+}
+
+/** @returns {Promise<Row | null>} */
+async function fetchPlaylist(playlistId) {
+  try {
+    const { contents } = await fetchPage(`VL${playlistId}`);
+    const videos = toVideos(collectTiles(contents));
+    if (!videos.length) return null;
+    return { time: Date.now(), videos, token: findToken(contents) };
+  } catch (err) {
+    console.warn('[whitelist] Could not load playlist', playlistId, err);
+    return null;
+  }
+}
+
+/**
+ * All uploads of a channel are in a playlist that has the channel's ID, but
+ * for the start: UULF without Shorts and streams, UU with them.
+ */
+async function fetchUploads({ id }) {
+  const rest = id.slice(2);
+  return (
+    (await fetchPlaylist(`UULF${rest}`)) || (await fetchPlaylist(`UU${rest}`))
+  );
+}
+
+/** The videos on a channel's page; it shows those of other channels too. */
+async function fetchFromChannelPage(channel) {
+  const page = await fetchPage(channel.id);
+  const own = collectTiles(page.contents).filter((item) => {
     const { id, name } = readTile(item).channel;
     return id
       ? id === channel.id
       : normalizeName(name) === normalizeName(channel.name);
   });
-  return own.slice(0, MAX_TILES).map(trimTile);
+  return { time: Date.now(), videos: toVideos(own) };
 }
 
 async function refreshChannel(channel) {
   try {
-    const tiles = pickTiles(await fetchChannelPage(channel.id), channel);
-    if (tiles.length) cache[channel.id] = { time: Date.now(), tiles };
+    const row =
+      (await fetchUploads(channel)) || (await fetchFromChannelPage(channel));
+    if (row.videos.length) cache[channel.id] = row;
     else console.warn('[whitelist] No videos found for', channel.name);
   } catch (err) {
     console.warn('[whitelist] Could not load', channel.name, err);
@@ -148,57 +281,80 @@ export async function refreshHome() {
   saveCache();
 }
 
-function createShelf(channel, tiles) {
+function createShelf(channel, videos, token) {
+  const list = {
+    items: videos.map((video) => createTile(channel, video)),
+    visibleItemCount: 3,
+    collapsedItemCount: 3
+  };
+  if (token) {
+    list.continuations = [{ nextContinuationData: { continuation: token } }];
+  }
   return {
     shelfRenderer: {
       headerRenderer: {
         shelfHeaderRenderer: {
           avatarLockup: {
             avatarLockupRenderer: {
-              title: { runs: [{ text: channel.name }] },
+              title: toText(channel.name),
               size: 'AVATAR_LOCKUP_SIZE_SMALL'
             }
           }
         }
       },
-      content: {
-        horizontalListRenderer: {
-          items: tiles,
-          visibleItemCount: 3,
-          collapsedItemCount: 3
-        }
-      },
+      content: { horizontalListRenderer: list },
       tvhtml5Style: { effects: { enlarge: true } }
     }
   };
 }
 
-/** YouTube may change what it is given. */
-function copy(value) {
-  return parseUnfiltered(JSON.stringify(value));
-}
-
 setRows({
-  getHomeShelves: () =>
-    copy(
-      getState()
-        .channels.filter(({ id }) => cache[id])
-        .map((channel) => createShelf(channel, cache[channel.id].tiles))
-    ),
+  getHomeShelves() {
+    let left = MAX_VIDEOS;
+    return getState()
+      .channels.filter(({ id }) => cache[id])
+      .map((channel) => {
+        const { videos, token } = cache[channel.id];
+        // The token goes on after the last video, so not after a cut.
+        if (videos.length > left) {
+          return createShelf(channel, videos.slice(0, SHORT_ROW));
+        }
+        left -= videos.length;
+        return createShelf(channel, videos, token);
+      });
+  },
+
+  /**
+   * The app asks for more of a row with the playlist's token, and gets a part
+   * of a playlist. Makes that a part of a row.
+   */
+  continueRow(list) {
+    const items = collectTiles(list.contents);
+    const videos = toVideos(items);
+    const name = items.length && normalizeName(readTile(items[0]).channel.name);
+    const channel = getState().channels.find(
+      (other) => normalizeName(other.name) === name
+    ) || { id: '', name: items.length ? readTile(items[0]).channel.name : '' };
+
+    const row = cache[channel.id];
+    if (row) row.later = (row.later || []).concat(videos);
+
+    const shelf = createShelf(channel, videos, findToken(list));
+    return shelf.shelfRenderer.content.horizontalListRenderer;
+  },
 
   /** The channel's videos from the one after `exceptVideoId` on. */
-  getChannelShelf(id, exceptVideoId) {
-    const channel = getState().channels.find((other) => other.id === id);
-    const tiles = cache[id]?.tiles;
-    if (!channel || !tiles) return null;
+  getChannelShelf(channelId, exceptVideoId) {
+    const channel = getState().channels.find(({ id }) => id === channelId);
+    const row = cache[channelId];
+    if (!channel || !row) return null;
 
-    const at = tiles.findIndex(
-      (item) => readTile(item).videoId === exceptVideoId
-    );
-    const others = tiles
+    const videos = row.videos.concat(row.later || []);
+    const at = videos.findIndex(({ id }) => id === exceptVideoId);
+    const others = videos
       .slice(at + 1)
-      .concat(at === -1 ? [] : tiles.slice(0, at));
-    return others.length ? copy(createShelf(channel, others)) : null;
+      .concat(at === -1 ? [] : videos.slice(0, at));
+    return others.length ? createShelf(channel, others.slice(0, 100)) : null;
   }
 });
 

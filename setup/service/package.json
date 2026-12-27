@@ -1,6 +1,6 @@
 {
   "name": "vn.youtubewhitelist.setup.service",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Whitelist setup over the local network",
   "main": "service.js"
 }

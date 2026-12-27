@@ -174,7 +174,7 @@ function rememberVideo(videoId, channel) {
   channelOfVideo.set(videoId, channel);
 }
 
-function textOf(text) {
+export function textOf(text) {
   if (!text) return '';
   if (typeof text === 'string') return text;
   if (typeof text.simpleText === 'string') return text.simpleText;
@@ -436,10 +436,15 @@ function checkPlayerResponse(response) {
  * The rows made in whitelist-home.js.
  * @type {{
  *   getHomeShelves: () => any[],
+ *   continueRow: (list: any) => any,
  *   getChannelShelf: (id?: string, exceptVideoId?: string) => any
  * }}
  */
-let rows = { getHomeShelves: () => [], getChannelShelf: () => null };
+let rows = {
+  getHomeShelves: () => [],
+  continueRow: () => ({ items: [] }),
+  getChannelShelf: () => null
+};
 
 export function setRows(source) {
   rows = source;
@@ -474,6 +479,16 @@ function filterParts(r) {
   const watchPage = r.contents?.singleColumnWatchNextResults;
   if (watchPage) {
     filterWatchPage(r, watchPage);
+    return;
+  }
+
+  // Pages of playlists are closed, so only the rows of the home page ask for
+  // more of one.
+  const more = r.continuationContents?.playlistVideoListContinuation;
+  if (more) {
+    r.continuationContents = {
+      horizontalListContinuation: rows.continueRow(more)
+    };
     return;
   }
 

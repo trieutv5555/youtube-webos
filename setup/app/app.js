@@ -92,12 +92,20 @@
 
   function render() {
     content.textContent = '';
+    var hasList = state.mode === 'whitelist' && state.channels.length > 0;
+    document.querySelector('h1').textContent = hasList
+      ? 'Đã có ' + state.channels.length + ' kênh, bấm OK để xem'
+      : 'Chọn kênh bằng điện thoại';
     if (problem) {
       add('p', problem);
     } else if (connection) {
       var address = 'http://' + connection.address + ':' + connection.port;
       addQrCode(address + '/#' + connection.code);
-      add('p', 'Dùng điện thoại chung Wi-Fi với TV để quét mã QR.');
+      if (hasList) {
+        add('p', 'Không cần quét lại. Chỉ quét khi muốn đổi kênh.');
+      } else {
+        add('p', 'Dùng điện thoại chung Wi-Fi với TV để quét mã QR.');
+      }
       add('p', 'Hoặc mở ' + address + ' rồi nhập mã:');
       add('p', connection.code, 'code');
       if (connected) add('p', 'Đã kết nối điện thoại.');
@@ -111,7 +119,13 @@
         : 'Chế độ: YouTube AdFree gốc'
     );
     add('button', 'Mở YouTube').onclick = openYouTube;
-    add('p', 'Bấm OK trên remote để áp dụng và mở YouTube.', 'dim');
+    add(
+      'p',
+      hasList
+        ? 'Lần sau có thể mở thẳng YouTube AdFree, danh sách vẫn được giữ.'
+        : 'Bấm OK trên remote để áp dụng và mở YouTube.',
+      'dim'
+    );
   }
 
   function fail(text) {
