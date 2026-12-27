@@ -96,6 +96,10 @@
       form button {
         flex: none;
       }
+      #open {
+        width: 100%;
+        margin-top: 0.5rem;
+      }
       .modes {
         display: grid;
         grid-template-columns: 1fr 1fr;
@@ -177,6 +181,9 @@
         <button id="mode-whitelist" type="button">Chỉ kênh được duyệt</button>
       </div>
       <p class="dim" id="mode-note"></p>
+      <button id="open" class="main" type="button">
+        Áp dụng và mở YouTube trên TV
+      </button>
 
       <h2>Thêm kênh</h2>
       <form id="search-form">
@@ -194,11 +201,6 @@
       <h2 id="channels-title">Kênh được duyệt</h2>
       <p class="dim" id="channels-empty">Chưa có kênh nào.</p>
       <ul id="channels"></ul>
-
-      <section id="recent-section">
-        <h2>Vừa mở trên TV</h2>
-        <ul id="recent"></ul>
-      </section>
 
       <h2>Mã PIN</h2>
       <p class="dim" id="pin-note"></p>
@@ -227,9 +229,8 @@
           code: 'Mã không đúng. Xem lại mã trên TV.',
           'pin-wrong': 'PIN không đúng.',
           'pin-format': 'PIN phải có 4 đến 8 chữ số.',
-          locked: 'Nhập sai quá nhiều lần. Đóng rồi mở lại màn hình trên TV.',
-          closed: 'Màn hình thiết lập trên TV đã đóng. Hãy mở lại.',
-          timeout: 'TV không trả lời. Thử tìm lại.',
+          locked: 'Nhập sai quá nhiều lần. Đóng rồi mở lại app trên TV.',
+          closed: 'App YouTube Whitelist trên TV đã đóng. Hãy mở lại.',
           youtube: 'YouTube không trả lời. Thử lại sau ít phút.',
           full: 'Danh sách đã đủ 200 kênh.'
         };
@@ -349,11 +350,6 @@
           $('channels-empty').hidden = state.channels.length > 0;
           $('channels').hidden = !state.channels.length;
           fill($('channels'), state.channels, true);
-          var recent = state.recent.filter(function (channel) {
-            return !isListed(channel);
-          });
-          $('recent-section').hidden = !recent.length;
-          fill($('recent'), recent);
           if (results) fill($('results'), results);
           $('pin-note').textContent = state.hasPin
             ? 'Đang bật: phải nhập PIN mới chỉnh được.'
@@ -384,6 +380,9 @@
         };
         $('mode-whitelist').onclick = function () {
           change('mode', { mode: 'whitelist' }, 'Đã chọn chỉ kênh được duyệt');
+        };
+        $('open').onclick = function () {
+          change('open', {}, 'Đang mở YouTube trên TV');
         };
         $('search-form').onsubmit = function (event) {
           event.preventDefault();

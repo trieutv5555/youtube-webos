@@ -13,9 +13,9 @@ import {
   readTile,
   setHomeShelves
 } from './whitelist.js';
-import { fetchTvChannelPage } from './youtube-lookup.js';
 
 const STORAGE_KEY = 'ytaf-whitelist-home';
+const RELOADED_KEY = 'ytaf-whitelist-reloaded';
 const MAX_AGE = 60 * 60 * 1000;
 const MAX_TILES = 12;
 const MAX_CACHED_CHANNELS = 40;
@@ -31,6 +31,25 @@ const TILE_KEYS = [
   'onSelectCommand',
   'style'
 ];
+
+/** A channel's page as the TV app gets it. */
+async function fetchChannelPage(channelId) {
+  const config = window.ytcfg?.d?.();
+  const client = config?.INNERTUBE_CONTEXT?.client;
+  if (!client) throw new Error('TV client config not found');
+
+  const response = await fetch('/youtubei/v1/browse?prettyPrint=false', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-YouTube-Client-Name': String(config.INNERTUBE_CONTEXT_CLIENT_NAME),
+      'X-YouTube-Client-Version': String(client.clientVersion)
+    },
+    body: JSON.stringify({ context: { client }, browseId: channelId })
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return parseUnfiltered(await response.text());
+}
 
 /** @type {Record<string, { time: number, tiles: unknown[] }>} */
 let cache = loadCache();
@@ -99,12 +118,16 @@ export function pickTiles(page, channel) {
 
 async function refreshChannel(channel) {
   try {
-    const tiles = pickTiles(await fetchTvChannelPage(channel.id), channel);
+    const tiles = pickTiles(await fetchChannelPage(channel.id), channel);
     if (tiles.length) cache[channel.id] = { time: Date.now(), tiles };
     else console.warn('[whitelist] No videos found for', channel.name);
   } catch (err) {
     console.warn('[whitelist] Could not load', channel.name, err);
   }
+}
+
+function countRows() {
+  return getState().channels.filter(({ id }) => cache[id]).length;
 }
 
 /** Loads the rows that are missing or old. */
@@ -161,7 +184,15 @@ setHomeShelves(() => {
 /** Waits for the page's config, which YouTube sets while it loads. */
 function refreshWhenReady(triesLeft) {
   if (window.ytcfg?.d?.()?.INNERTUBE_CONTEXT || !triesLeft) {
-    refreshHome();
+    const before = countRows();
+    refreshHome().then(() => {
+      // The home page came before the rows did. Only once per start.
+      if (before || !countRows() || !/^#?\/?$/.test(window.location.hash))
+        return;
+      if (window.sessionStorage.getItem(RELOADED_KEY)) return;
+      window.sessionStorage.setItem(RELOADED_KEY, '1');
+      window.location.reload();
+    });
   } else {
     setTimeout(refreshWhenReady, 1000, triesLeft - 1);
   }

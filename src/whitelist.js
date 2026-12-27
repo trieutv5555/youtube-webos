@@ -9,19 +9,19 @@
  *    listed is marked unplayable there, however the video was opened.
  */
 
+import { WHITELIST_HASH as HASH_PREFIX } from './utils';
+
 const STORAGE_KEY = 'ytaf-whitelist';
-export const CHANNEL_ID = /^UC[\w-]{22}$/;
+const CHANNEL_ID = /^UC[\w-]{22}$/;
 const HOME_IDS = ['FEtopics', 'FEwhat_to_watch'];
 const MAX_DEPTH = 25;
 const MAX_REMEMBERED = 500;
-const MAX_RECENT = 12;
 
-/** @typedef {{ id: string, name: string, avatar?: string }} Channel */
+/** @typedef {{ id: string, name: string }} Channel */
 /**
  * @typedef {{
  *   mode: 'original' | 'whitelist',
- *   channels: Channel[],
- *   pin?: { salt: string, hash: string }
+ *   channels: Channel[]
  * }} WhitelistState
  */
 
@@ -44,6 +44,40 @@ function loadState() {
     console.warn('[whitelist] Could not read the stored list:', err);
   }
   return { mode: 'original', channels: [] };
+}
+
+/**
+ * The list that index.js puts in the URL when the setup app opens this one.
+ * Taken out before YouTube's own code runs.
+ */
+function takeStateFromUrl() {
+  const { hash, pathname, search } = window.location;
+  const at = hash.indexOf(HASH_PREFIX);
+  if (at !== 0) return null;
+  window.history.replaceState(null, '', `${pathname}${search}#/`);
+  try {
+    return toState(
+      parseUnfiltered(decodeURIComponent(hash.slice(HASH_PREFIX.length)))
+    );
+  } catch (err) {
+    console.warn('[whitelist] Could not read the list in the URL:', err);
+    return null;
+  }
+}
+
+/**
+ * Checks a list that came from outside.
+ * @returns {WhitelistState | null}
+ */
+export function toState(value) {
+  if (!value || !Array.isArray(value.channels)) return null;
+  return {
+    mode: value.mode === 'whitelist' ? 'whitelist' : 'original',
+    channels: value.channels.filter(
+      (channel) =>
+        CHANNEL_ID.test(channel?.id) && typeof channel.name === 'string'
+    )
+  };
 }
 
 let state = loadState();
@@ -71,19 +105,15 @@ export function setState(next) {
   }
 }
 
+const stateFromUrl = takeStateFromUrl();
+if (stateFromUrl) setState(stateFromUrl);
+
 export function isWhitelistMode() {
   return state.mode === 'whitelist';
 }
 
 function isListed({ id, name }) {
   return id ? ids.has(id) : !!name && names.has(normalizeName(name));
-}
-
-/** Channels opened on this TV, newest first, to pick from on the phone. */
-let recent = [];
-
-export function getRecentChannels() {
-  return recent;
 }
 
 /** Channels of the videos seen so far, by video ID. */
@@ -97,7 +127,7 @@ function rememberVideo(videoId, channel) {
   channelOfVideo.set(videoId, channel);
 }
 
-export function textOf(text) {
+function textOf(text) {
   if (!text) return '';
   if (typeof text === 'string') return text;
   if (typeof text.simpleText === 'string') return text.simpleText;
@@ -293,12 +323,6 @@ function checkPlayerResponse(response) {
 
   const channel = { id: details.channelId, name: details.author };
   rememberVideo(details.videoId, channel);
-  if (CHANNEL_ID.test(channel.id) && channel.name) {
-    recent = [channel]
-      .concat(recent.filter(({ id }) => id !== channel.id))
-      .slice(0, MAX_RECENT);
-  }
-
   if (!isWhitelistMode() || isListed(channel)) return;
 
   console.info('[whitelist] Refused', details.videoId, channel);
@@ -317,7 +341,17 @@ export function setHomeShelves(getShelves) {
   getHomeShelves = getShelves;
 }
 
-function filterResponse(r) {
+/** Filters a parsed response in place. Never throws. */
+export function filterResponse(r) {
+  try {
+    filterParts(r);
+  } catch (err) {
+    // Never break the app over a layout change on YouTube's side.
+    console.warn('[whitelist] Failed to filter a response:', err);
+  }
+}
+
+function filterParts(r) {
   if (!r || typeof r !== 'object') return;
 
   checkPlayerResponse(r);
@@ -356,11 +390,6 @@ function filterResponse(r) {
 const nextParse = JSON.parse;
 JSON.parse = function () {
   const r = nextParse.apply(this, arguments);
-  try {
-    filterResponse(r);
-  } catch (err) {
-    // Never break the app over a layout change on YouTube's side.
-    console.warn('[whitelist] Failed to filter a response:', err);
-  }
+  filterResponse(r);
   return r;
 };

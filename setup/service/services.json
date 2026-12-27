@@ -1,9 +1,9 @@
 {
-  "id": "youtube.leanback.v4.service",
+  "id": "vn.youtubewhitelist.setup.service",
   "description": "Whitelist setup over the local network",
   "services": [
     {
-      "name": "youtube.leanback.v4.service",
+      "name": "vn.youtubewhitelist.setup.service",
       "description": "Whitelist setup over the local network"
     }
   ]

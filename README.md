@@ -52,14 +52,15 @@ Two modes, chosen from a phone on the same network as the TV:
 - **Whitelist:** only the channels you approve are shown and played. The home
   page has one row of videos per approved channel.
 
-Press the green button on the remote, choose **Whitelist**, and scan the QR
-code. The TV only accepts connections while that screen is open. A PIN can be
-set on the phone page.
+The modes are set in a second app, **YouTube Whitelist** (`setup/`). Open it on
+the TV, scan the QR code, choose the channels, and press OK to open YouTube
+with them. It is a separate app because YouTube AdFree has to run in the
+`netcast` mode of webOS, in which an app can't call any service.
 
-To install it with the Homebrew Channel, add this repository in its settings:
+To install both with the Homebrew Channel, add this repository in its settings:
 
 ```
-https://raw.githubusercontent.com/trieutv5555/youtube-webos/webos-goi/apps.json
+https://raw.githubusercontent.com/trieutv5555/homebrew/main/apps.json
 ```
 
 ## Installation

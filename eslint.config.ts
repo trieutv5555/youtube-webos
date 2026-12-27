@@ -89,14 +89,21 @@ const configs = [
 
   {
     // Runs on the TV's own Node.js, which is as old as 0.12.
-    files: ['service/**/*.js'],
+    files: ['setup/service/**/*.js'],
     languageOptions: { sourceType: 'commonjs', globals: globals.node },
     rules: { 'no-var': 'off' }
   },
 
   {
+    // Runs on the TV as it is, without a build step.
+    files: ['setup/app/**/*.js'],
+    languageOptions: { sourceType: 'script', globals: globals.browser },
+    rules: { 'no-var': 'off' }
+  },
+
+  {
     // `ignores` field must be in the very bottom config.
-    ignores: ['dist/**/*', '**/*-polyfill.*']
+    ignores: ['dist/**/*', 'dist-setup/**/*', '**/*-polyfill.*']
   }
 ] as const satisfies Linter.Config[];
 

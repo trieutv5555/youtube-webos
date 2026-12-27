@@ -2,6 +2,6 @@
   "checkBrowser": true,
   "files": [
     "./dist/**/*.js",
-    "./service/**/*.js"
+    "./setup/**/*.js"
   ]
 }

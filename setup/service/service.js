@@ -3,8 +3,7 @@
  *
  * The app opens a session (a Luna subscription) while its setup screen is
  * shown. Only during that time an HTTP server runs, and only a phone that has
- * the code shown on the TV gets answers. The app owns the whitelist and asks
- * YouTube; this service passes things between the two.
+ * the code shown on the TV gets answers. The app keeps the whitelist.
  *
  * Runs on the TV's own Node.js, 0.12 on webOS 3: ES5 only, no dependencies.
  */
@@ -15,18 +14,19 @@ var os = require('os');
 var path = require('path');
 var url = require('url');
 var Service = require('webos-service');
+var youtube = require('./youtube');
 
 var FIRST_PORT = 8790;
 var PORTS_TO_TRY = 10;
 var MAX_BODY = 10000;
 var MAX_CHANNELS = 200;
 var MAX_FAILURES = 10;
-var SEARCH_TIMEOUT = 15000;
+var FETCH_TIMEOUT = 12000;
 var CHANNEL_ID = /^UC[\w-]{22}$/;
 var AVATAR_URL =
   /^https:\/\/[\w.-]+\.(?:ggpht|googleusercontent)\.com\/[^\s"'<>]+$/;
 
-var service = new Service('youtube.leanback.v4.service');
+var service = new Service('vn.youtubewhitelist.setup.service');
 var page = fs.readFileSync(path.join(__dirname, 'phone.html'));
 
 /** The open session, or null. */
@@ -122,7 +122,6 @@ function describeState() {
   return {
     mode: session.state.mode,
     channels: session.state.channels,
-    recent: session.recent,
     hasPin: !!session.state.pin
   };
 }
@@ -144,6 +143,9 @@ var actions = {
     session.state.channels = session.state.channels.filter(function (other) {
       return other.id !== body.id;
     });
+  },
+  open: function () {
+    sendEvent('open');
   },
   pin: function (body) {
     if (!body.pin) {
@@ -192,23 +194,42 @@ function readBody(request, callback) {
   });
 }
 
-/** Has the app look something up on YouTube. */
-function search(query, response) {
-  var searches = session.searches;
-  var id = String(++session.lastSearch);
+/** Has the app make a request that failed here; its browser may manage. */
+function fetchInApp(request, callback) {
+  if (!session) {
+    callback(new Error('closed'));
+    return;
+  }
+  var fetches = session.fetches;
+  var id = String(++session.lastFetch);
   var timer = setTimeout(function () {
-    finish(new HttpError(504, 'timeout'));
-  }, SEARCH_TIMEOUT);
+    finish(new Error('the app did not answer'));
+  }, FETCH_TIMEOUT);
 
-  function finish(err, results) {
+  function finish(err, text) {
     clearTimeout(timer);
-    delete searches[id];
-    if (err) sendError(response, err);
-    else sendJson(response, 200, { results: results });
+    delete fetches[id];
+    callback(err, text);
   }
 
-  searches[id] = finish;
-  sendEvent('search', { id: id, query: query });
+  fetches[id] = finish;
+  sendEvent('fetch', {
+    id: id,
+    method: request.method,
+    url: request.url,
+    body: request.body
+  });
+}
+
+function search(query, response) {
+  youtube.findChannels(query, fetchInApp, function (err, results) {
+    if (err) {
+      console.error('Search failed:', err);
+      sendError(response, new HttpError(502, 'youtube'));
+    } else {
+      sendJson(response, 200, { results: toChannels(results) });
+    }
+  });
 }
 
 function handleApi(request, response, target) {
@@ -234,7 +255,7 @@ function handleApi(request, response, target) {
   var name = target.pathname.replace('/api/', '');
   if (
     request.method !== 'POST' ||
-    ['mode', 'add', 'remove', 'pin'].indexOf(name) === -1
+    ['mode', 'add', 'remove', 'pin', 'open'].indexOf(name) === -1
   ) {
     throw new HttpError(404, 'unknown');
   }
@@ -245,7 +266,7 @@ function handleApi(request, response, target) {
       // The session may have ended while the body came in.
       if (!session) throw new HttpError(503, 'closed');
       actions[name](body);
-      sendState();
+      if (name !== 'open') sendState();
       sendJson(response, 200, describeState());
     } catch (error) {
       sendError(response, error);
@@ -295,8 +316,8 @@ function endSession(message) {
   if (message && message.uniqueToken !== session.message.uniqueToken) return;
   var ended = session;
   session = null;
-  Object.keys(ended.searches).forEach(function (id) {
-    ended.searches[id](new HttpError(503, 'closed'));
+  Object.keys(ended.fetches).forEach(function (id) {
+    ended.fetches[id](new Error('closed'));
   });
   ended.sockets.forEach(function (socket) {
     // Lets a last answer out before the connection goes.
@@ -323,9 +344,8 @@ function startSession(message) {
     failures: 0,
     connected: false,
     state: toState(payload.state),
-    recent: toChannels(payload.recent),
-    searches: {},
-    lastSearch: 0
+    fetches: {},
+    lastFetch: 0
   };
   session = started;
 
@@ -360,10 +380,10 @@ sessionMethod.on('cancel', endSession);
 
 service.register('answer', function (message) {
   var payload = message.payload || {};
-  var finish = session && session.searches[payload.id];
+  var finish = session && session.fetches[payload.id];
   if (finish) {
-    if (payload.error) finish(new HttpError(502, 'youtube'));
-    else finish(null, toChannels(payload.results));
+    if (payload.error) finish(new Error(payload.error));
+    else finish(null, String(payload.text));
   }
   message.respond({ returnValue: true });
 });

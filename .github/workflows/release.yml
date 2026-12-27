@@ -19,6 +19,7 @@ jobs:
 
       - run: pnpm run build
       - run: pnpm run package
+      - run: pnpm run package:setup
       - run: pnpm run manifest
 
       - name: Create release
