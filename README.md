@@ -49,8 +49,9 @@
 Two modes, chosen from a phone on the same network as the TV:
 
 - **Original:** YouTube AdFree as it is upstream.
-- **Whitelist:** only the channels you approve are shown and played. The home
-  page has one row of videos per approved channel.
+- **Whitelist:** only the channels you approve. The home page has one row of
+  videos per approved channel, beside a video there are only others of its
+  channel, and search and the other menu entries are gone.
 
 The modes are set in a second app, **YouTube Whitelist** (`setup/`). Open it on
 the TV, scan the QR code, choose the channels, and press OK to open YouTube

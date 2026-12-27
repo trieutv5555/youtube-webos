@@ -2,7 +2,11 @@
  * Whitelist mode: only the channels in the list are shown and played.
  * In the other mode, "original", nothing in the app changes.
  *
- * Two layers:
+ * The mode is closed: YouTube is reduced to the videos of the listed channels.
+ * The home page is made of them, the menu has only Home, search is gone, and
+ * beside a video there are only others of its channel.
+ *
+ * Two layers keep other channels out:
  * 1. Tiles are removed from the lists. Most tiles carry only the channel's
  *    name, so this layer matches by name (or by ID when the tile has one).
  * 2. The player response carries the real channel ID. A channel that isn't
@@ -14,6 +18,10 @@ import { WHITELIST_HASH as HASH_PREFIX } from './utils';
 const STORAGE_KEY = 'ytaf-whitelist';
 const CHANNEL_ID = /^UC[\w-]{22}$/;
 const HOME_IDS = ['FEtopics', 'FEwhat_to_watch'];
+// Channels, playlists and the entries of the menu. Not simply all pages, or
+// signing in might stop working.
+const CLOSED_PAGES =
+  /^(?:UC|VL|FEtopics_|FEsubscriptions|FElibrary|FEhistory|FEmy_|FEshorts)/;
 const MAX_DEPTH = 25;
 const MAX_REMEMBERED = 500;
 
@@ -218,13 +226,13 @@ function isEmptiedShelf(elm, emptied) {
 
 /**
  * Filters every list of tiles below `node`, in place.
- * @param {{ emptied: Set<unknown[]>, permitted: any[] }} result
+ * @param {Set<unknown[]>} emptied Gets the lists that had only other channels
  */
-function filterLists(node, result, depth = 0) {
+function filterLists(node, emptied, depth = 0) {
   if (!node || typeof node !== 'object' || depth > MAX_DEPTH) return;
 
   if (!Array.isArray(node)) {
-    for (const key in node) filterLists(node[key], result, depth + 1);
+    for (const key in node) filterLists(node[key], emptied, depth + 1);
     return;
   }
 
@@ -241,10 +249,9 @@ function filterLists(node, result, depth = 0) {
       if (!known) rememberVideo(tile.videoId, channel);
 
       keep = isListed(channel);
-      if (keep && tile.watchEndpoint) result.permitted.push(tile.watchEndpoint);
     } else {
-      filterLists(elm, result, depth + 1);
-      keep = !isEmptiedShelf(elm, result.emptied);
+      filterLists(elm, emptied, depth + 1);
+      keep = !isEmptiedShelf(elm, emptied);
     }
 
     if (keep) node[kept++] = elm;
@@ -252,33 +259,80 @@ function filterLists(node, result, depth = 0) {
 
   if (kept < length) {
     node.length = kept;
-    if (!kept) result.emptied.add(node);
+    if (!kept) emptied.add(node);
   }
 }
 
 /** Points autoplay at a permitted video, or removes it. */
-function filterAutoplay(response, permitted) {
-  const holder = response.contents?.singleColumnWatchNextResults?.autoplay;
-  if (!holder?.autoplay) return;
-
+function filterAutoplay(results, next) {
   const endpoints = [];
   (function collect(node, depth) {
     if (!node || typeof node !== 'object' || depth > MAX_DEPTH) return;
     if (node.watchEndpoint?.videoId) endpoints.push(node);
     for (const key in node) collect(node[key], depth + 1);
-  })(holder.autoplay, 0);
+  })(results.autoplay, 0);
 
   for (const node of endpoints) {
     const channel = channelOfVideo.get(node.watchEndpoint.videoId);
     // A video of an unknown channel isn't permitted either.
     if (isListed(channel || {})) continue;
 
-    if (!permitted.length) {
-      delete response.contents.singleColumnWatchNextResults.autoplay;
+    if (!next) {
+      delete results.autoplay;
       return;
     }
-    node.watchEndpoint = permitted[0];
+    node.watchEndpoint = next;
   }
+}
+
+/** The ID of the channel whose video a watch page is about. */
+function getWatchedChannelId(response, results) {
+  const parts = results.results?.results?.contents || [];
+  for (const part of parts) {
+    for (const item of part.itemSectionRenderer?.contents || []) {
+      const owner = item.videoMetadataRenderer?.owner?.videoOwnerRenderer;
+      const id = owner?.navigationEndpoint?.browseEndpoint?.browseId;
+      if (id) return id;
+    }
+  }
+  return channelOfVideo.get(getWatchedVideoId(response))?.id;
+}
+
+function getWatchedVideoId(response) {
+  return (
+    response.currentVideoEndpoint?.watchEndpoint?.videoId ||
+    /^#\/watch\b.*[?&]v=([\w-]{11})/.exec(window.location.hash)?.[1]
+  );
+}
+
+/** Leaves only other videos of the same channel beside a video. */
+function filterWatchPage(response, results) {
+  const videoId = getWatchedVideoId(response);
+  const shelf = rows.getChannelShelf(
+    getWatchedChannelId(response, results),
+    videoId
+  );
+  if (shelf && results.pivot) {
+    results.pivot = { sectionListRenderer: { contents: [shelf] } };
+  } else {
+    delete results.pivot;
+  }
+
+  const tiles = shelf?.shelfRenderer.content.horizontalListRenderer.items || [];
+  filterAutoplay(results, tiles[0] && readTile(tiles[0]).watchEndpoint);
+}
+
+/** Leaves only Home in the menu on the left. */
+function filterGuide(items) {
+  for (const { guideSectionRenderer: section } of items) {
+    if (!section?.items) continue;
+    section.items = section.items.filter(({ guideEntryRenderer: entry }) =>
+      HOME_IDS.includes(entry?.navigationEndpoint?.browseEndpoint?.browseId)
+    );
+  }
+  return items.filter(
+    ({ guideSectionRenderer: section }) => !section || section.items?.length
+  );
 }
 
 function getBrowseId(response) {
@@ -291,30 +345,31 @@ function getBrowseId(response) {
   return undefined;
 }
 
-function isHomePage(response) {
-  const browseId = getBrowseId(response);
-  if (browseId) return HOME_IDS.includes(browseId);
-  return /^(?:#\/?(?:\?.*)?)?$/.test(window.location.hash);
+function getOpenChannelId() {
+  return /^#\/(?:browse|channel)\b.*[?&]c=(UC[\w-]{22})/.exec(
+    window.location.hash
+  )?.[1];
 }
 
-/**
- * Videos on a channel's own page may not repeat the channel's name, so they
- * could all be removed. Leave the pages of listed channels alone; the player
- * check still applies to anything opened from there.
- */
 function isListedChannelPage(response, surface) {
-  if (surface) {
-    const browseId = getBrowseId(response);
-    if (browseId) return ids.has(browseId);
-    const header = surface.header;
-    const title = textOf(header?.channelHeaderRenderer?.title || header?.title);
-    if (title) return names.has(normalizeName(title));
-  }
+  const browseId = surface && getBrowseId(response);
+  if (browseId) return ids.has(browseId);
 
-  const page = /^#\/(?:browse|channel)\b.*[?&]c=(UC[\w-]{22})/.exec(
-    window.location.hash
-  );
-  return !!page && ids.has(page[1]);
+  const header = surface?.header;
+  const title = textOf(header?.channelHeaderRenderer?.title || header?.title);
+  if (title) return names.has(normalizeName(title));
+  return ids.has(getOpenChannelId());
+}
+
+/** Whether any tile below `node` says it is of a listed channel. */
+function hasListedTile(node, depth = 0) {
+  if (!node || typeof node !== 'object' || depth > MAX_DEPTH) return false;
+  const tile = readTile(node);
+  if (tile) return isListed(tile.channel);
+  for (const key in node) {
+    if (hasListedTile(node[key], depth + 1)) return true;
+  }
+  return false;
 }
 
 function checkPlayerResponse(response) {
@@ -323,7 +378,12 @@ function checkPlayerResponse(response) {
 
   const channel = { id: details.channelId, name: details.author };
   rememberVideo(details.videoId, channel);
-  if (!isWhitelistMode() || isListed(channel)) return;
+  if (!isWhitelistMode()) return;
+
+  // Suggestions drawn over the end of the video.
+  delete response.endscreen;
+  delete response.cards;
+  if (isListed(channel)) return;
 
   console.info('[whitelist] Refused', details.videoId, channel);
   response.playabilityStatus = {
@@ -333,12 +393,17 @@ function checkPlayerResponse(response) {
   delete response.streamingData;
 }
 
-/** @type {() => unknown[]} */
-let getHomeShelves = () => [];
+/**
+ * The rows made in whitelist-home.js.
+ * @type {{
+ *   getHomeShelves: () => any[],
+ *   getChannelShelf: (id?: string, exceptVideoId?: string) => any
+ * }}
+ */
+let rows = { getHomeShelves: () => [], getChannelShelf: () => null };
 
-/** Sets where the rows of the whitelist home page come from. */
-export function setHomeShelves(getShelves) {
-  getHomeShelves = getShelves;
+export function setRows(source) {
+  rows = source;
 }
 
 /** Filters a parsed response in place. Never throws. */
@@ -362,14 +427,33 @@ function filterParts(r) {
 
   if (!isWhitelistMode()) return;
 
+  if (Array.isArray(r.items) && r.items[0]?.guideSectionRenderer) {
+    r.items = filterGuide(r.items);
+    return;
+  }
+
+  const watchPage = r.contents?.singleColumnWatchNextResults;
+  if (watchPage) {
+    filterWatchPage(r, watchPage);
+    return;
+  }
+
+  // Search results.
+  if (r.contents?.sectionListRenderer) {
+    r.contents.sectionListRenderer = { contents: [] };
+    return;
+  }
+
   const surface =
     r.contents?.tvBrowseRenderer?.content?.tvSurfaceContentRenderer;
-  const home = surface?.content?.sectionListRenderer;
-  if (home?.contents && isHomePage(r)) {
-    const shelves = getHomeShelves();
+  const isChannelPage = isListedChannelPage(r, surface);
+  const list = surface?.content?.sectionListRenderer;
+  if (list?.contents && !isChannelPage) {
+    // The home page. Any other page that can still be reached looks like it.
+    const shelves = rows.getHomeShelves();
     if (shelves.length) {
-      home.contents = shelves;
-      delete home.continuations;
+      list.contents = shelves;
+      delete list.continuations;
       return;
     }
   }
@@ -380,11 +464,12 @@ function filterParts(r) {
     r.onResponseReceivedActions,
     r.onResponseReceivedCommands
   ].filter(Boolean);
-  if (!roots.length || isListedChannelPage(r, surface)) return;
+  // A channel's page also shows videos of others. If its own don't say whose
+  // they are, there is no telling them apart: the player check has to do.
+  if (isChannelPage && !hasListedTile(roots)) return;
 
-  const result = { emptied: new Set(), permitted: [] };
-  for (const root of roots) filterLists(root, result);
-  filterAutoplay(r, result.permitted);
+  const emptied = new Set();
+  for (const root of roots) filterLists(root, emptied);
 }
 
 const nextParse = JSON.parse;
@@ -393,3 +478,16 @@ JSON.parse = function () {
   filterResponse(r);
   return r;
 };
+
+/** Goes home from the search page and from pages of other channels. */
+function checkRoute() {
+  if (!isWhitelistMode()) return;
+  const { hash } = window.location;
+  const page = /^#\/(?:browse|channel)\b.*[?&]c=([\w-]+)/.exec(hash)?.[1];
+  const isClosed =
+    /^#\/search\b/.test(hash) || (CLOSED_PAGES.test(page) && !ids.has(page));
+  if (isClosed) window.location.hash = '#/';
+}
+
+window.addEventListener('hashchange', checkRoute);
+checkRoute();

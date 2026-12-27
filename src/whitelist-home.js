@@ -11,23 +11,23 @@ import {
   normalizeName,
   parseUnfiltered,
   readTile,
-  setHomeShelves
+  setRows
 } from './whitelist.js';
 
 const STORAGE_KEY = 'ytaf-whitelist-home';
 const RELOADED_KEY = 'ytaf-whitelist-reloaded';
 const MAX_AGE = 60 * 60 * 1000;
-const MAX_TILES = 12;
+const MAX_TILES = 20;
 const MAX_CACHED_CHANNELS = 40;
 const PARALLEL_REQUESTS = 3;
 
-// What a tile needs to be drawn and opened; the rest is mostly tracking.
+// What a tile needs to be drawn and opened. Without its menu, which leads to
+// other places.
 const TILE_KEYS = [
   'contentId',
   'contentType',
   'header',
   'metadata',
-  'onLongPressCommand',
   'onSelectCommand',
   'style'
 ];
@@ -173,12 +173,33 @@ function createShelf(channel, tiles) {
   };
 }
 
-setHomeShelves(() => {
-  const shelves = getState()
-    .channels.filter(({ id }) => cache[id])
-    .map((channel) => createShelf(channel, cache[channel.id].tiles));
-  // A copy: YouTube may change what it is given.
-  return parseUnfiltered(JSON.stringify(shelves));
+/** YouTube may change what it is given. */
+function copy(value) {
+  return parseUnfiltered(JSON.stringify(value));
+}
+
+setRows({
+  getHomeShelves: () =>
+    copy(
+      getState()
+        .channels.filter(({ id }) => cache[id])
+        .map((channel) => createShelf(channel, cache[channel.id].tiles))
+    ),
+
+  /** The channel's videos from the one after `exceptVideoId` on. */
+  getChannelShelf(id, exceptVideoId) {
+    const channel = getState().channels.find((other) => other.id === id);
+    const tiles = cache[id]?.tiles;
+    if (!channel || !tiles) return null;
+
+    const at = tiles.findIndex(
+      (item) => readTile(item).videoId === exceptVideoId
+    );
+    const others = tiles
+      .slice(at + 1)
+      .concat(at === -1 ? [] : tiles.slice(0, at));
+    return others.length ? copy(createShelf(channel, others)) : null;
+  }
 });
 
 /** Waits for the page's config, which YouTube sets while it loads. */
