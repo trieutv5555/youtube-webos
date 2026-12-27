@@ -48,15 +48,15 @@ const repository = {
   ]
 };
 
-function writeJson(name, data) {
+fs.mkdirSync(outdir, { recursive: true });
+fs.writeFileSync(path.join(outdir, ipkfile), ipk);
+fs.copyFileSync('assets/largeIcon.png', path.join(outdir, 'icon.png'));
+for (const [name, data] of Object.entries({
+  'manifest.json': manifest,
+  'apps.json': repository
+})) {
   fs.writeFileSync(
     path.join(outdir, name),
     `${JSON.stringify(data, null, 2)}\n`
   );
 }
-
-fs.mkdirSync(outdir, { recursive: true });
-fs.writeFileSync(path.join(outdir, ipkfile), ipk);
-fs.copyFileSync('assets/largeIcon.png', path.join(outdir, 'icon.png'));
-writeJson('manifest.json', manifest);
-writeJson('apps.json', repository);
