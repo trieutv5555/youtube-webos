@@ -1,0 +1,6 @@
+{
+  "name": "youtube.leanback.v4.service",
+  "version": "1.0.0",
+  "description": "Whitelist setup over the local network",
+  "main": "service.js"
+}

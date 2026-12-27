@@ -1,0 +1,170 @@
+/**
+ * The home page of the whitelist mode: one row of videos per listed channel,
+ * instead of YouTube's recommendations.
+ *
+ * YouTube asks for its home page once and expects the answer right away, so
+ * the rows come from a cache that is renewed in the background.
+ */
+import {
+  getState,
+  isWhitelistMode,
+  normalizeName,
+  parseUnfiltered,
+  readTile,
+  setHomeShelves
+} from './whitelist.js';
+import { fetchTvChannelPage } from './youtube-lookup.js';
+
+const STORAGE_KEY = 'ytaf-whitelist-home';
+const MAX_AGE = 60 * 60 * 1000;
+const MAX_TILES = 12;
+const MAX_CACHED_CHANNELS = 40;
+const PARALLEL_REQUESTS = 3;
+
+// What a tile needs to be drawn and opened; the rest is mostly tracking.
+const TILE_KEYS = [
+  'contentId',
+  'contentType',
+  'header',
+  'metadata',
+  'onLongPressCommand',
+  'onSelectCommand',
+  'style'
+];
+
+/** @type {Record<string, { time: number, tiles: unknown[] }>} */
+let cache = loadCache();
+
+function loadCache() {
+  try {
+    return parseUnfiltered(window.localStorage.getItem(STORAGE_KEY)) || {};
+  } catch (err) {
+    console.warn('[whitelist] Could not read the cached rows:', err);
+    return {};
+  }
+}
+
+function saveCache() {
+  const kept = {};
+  for (const { id } of getState().channels.slice(0, MAX_CACHED_CHANNELS)) {
+    if (cache[id]) kept[id] = cache[id];
+  }
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(kept));
+  } catch (err) {
+    // Storage is full. YouTube needs the room more than this cache does.
+    window.localStorage.removeItem(STORAGE_KEY);
+    console.warn('[whitelist] Could not cache the rows:', err);
+  }
+}
+
+function collectVideos(node, found = [], depth = 0) {
+  if (!node || typeof node !== 'object' || depth > 25) return found;
+  if (node.tileRenderer || node.lockupViewModel) {
+    if (readTile(node)?.watchEndpoint) found.push(node);
+    return found;
+  }
+  for (const key in node) collectVideos(node[key], found, depth + 1);
+  return found;
+}
+
+function trimTile(item) {
+  if (!item.tileRenderer) return item;
+  const tile = {};
+  for (const key of TILE_KEYS) {
+    if (item.tileRenderer[key] !== undefined)
+      tile[key] = item.tileRenderer[key];
+  }
+  return { tileRenderer: tile };
+}
+
+/** The channel's own videos; its page shows those of other channels too. */
+export function pickTiles(page, channel) {
+  const seen = new Set();
+  const videos = collectVideos(page.contents).filter((item) => {
+    const { videoId } = readTile(item);
+    if (seen.has(videoId)) return false;
+    seen.add(videoId);
+    return true;
+  });
+
+  const own = videos.filter((item) => {
+    const { id, name } = readTile(item).channel;
+    return id
+      ? id === channel.id
+      : normalizeName(name) === normalizeName(channel.name);
+  });
+  return own.slice(0, MAX_TILES).map(trimTile);
+}
+
+async function refreshChannel(channel) {
+  try {
+    const tiles = pickTiles(await fetchTvChannelPage(channel.id), channel);
+    if (tiles.length) cache[channel.id] = { time: Date.now(), tiles };
+    else console.warn('[whitelist] No videos found for', channel.name);
+  } catch (err) {
+    console.warn('[whitelist] Could not load', channel.name, err);
+  }
+}
+
+/** Loads the rows that are missing or old. */
+export async function refreshHome() {
+  const now = Date.now();
+  const queue = getState().channels.filter(
+    ({ id }) => !(cache[id] && now - cache[id].time < MAX_AGE)
+  );
+  if (!queue.length) return;
+
+  const work = async () => {
+    const channel = queue.shift();
+    if (!channel) return;
+    await refreshChannel(channel);
+    await work();
+  };
+  await Promise.all(Array.from({ length: PARALLEL_REQUESTS }, work));
+  saveCache();
+}
+
+function createShelf(channel, tiles) {
+  return {
+    shelfRenderer: {
+      headerRenderer: {
+        shelfHeaderRenderer: {
+          avatarLockup: {
+            avatarLockupRenderer: {
+              title: { runs: [{ text: channel.name }] },
+              size: 'AVATAR_LOCKUP_SIZE_SMALL'
+            }
+          }
+        }
+      },
+      content: {
+        horizontalListRenderer: {
+          items: tiles,
+          visibleItemCount: 3,
+          collapsedItemCount: 3
+        }
+      },
+      tvhtml5Style: { effects: { enlarge: true } }
+    }
+  };
+}
+
+setHomeShelves(() => {
+  const shelves = getState()
+    .channels.filter(({ id }) => cache[id])
+    .map((channel) => createShelf(channel, cache[channel.id].tiles));
+  // A copy: YouTube may change what it is given.
+  return parseUnfiltered(JSON.stringify(shelves));
+});
+
+/** Waits for the page's config, which YouTube sets while it loads. */
+function refreshWhenReady(triesLeft) {
+  if (window.ytcfg?.d?.()?.INNERTUBE_CONTEXT || !triesLeft) {
+    refreshHome();
+  } else {
+    setTimeout(refreshWhenReady, 1000, triesLeft - 1);
+  }
+}
+
+if (isWhitelistMode()) refreshWhenReady(30);

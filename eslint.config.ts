@@ -88,6 +88,13 @@ const configs = [
   },
 
   {
+    // Runs on the TV's own Node.js, which is as old as 0.12.
+    files: ['service/**/*.js'],
+    languageOptions: { sourceType: 'commonjs', globals: globals.node },
+    rules: { 'no-var': 'off' }
+  },
+
+  {
     // `ignores` field must be in the very bottom config.
     ignores: ['dist/**/*', '**/*-polyfill.*']
   }

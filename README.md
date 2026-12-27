@@ -44,6 +44,18 @@
 
 ---
 
+## Whitelist mode (this fork)
+
+Two modes, chosen from a phone on the same network as the TV:
+
+- **Original:** YouTube AdFree as it is upstream.
+- **Whitelist:** only the channels you approve are shown and played. The home
+  page has one row of videos per approved channel.
+
+Press the green button on the remote, choose **Whitelist**, and scan the QR
+code. The TV only accepts connections while that screen is open. A PIN can be
+set on the phone page.
+
 ## Installation
 
 You can install the app using one of the following methods:

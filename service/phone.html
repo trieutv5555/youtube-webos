@@ -1,0 +1,424 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>YouTube trên TV</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f4f5f7;
+        --card: #fff;
+        --text: #16181d;
+        --dim: #5d6470;
+        --line: #dfe2e7;
+        --accent: #0b6e4f;
+        --on-accent: #fff;
+        --danger: #b3261e;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #111316;
+          --card: #1c1f24;
+          --text: #eceef1;
+          --dim: #a3aab5;
+          --line: #343941;
+          --accent: #6fd3ae;
+          --on-accent: #06281c;
+          --danger: #ff9a92;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      body {
+        margin: 0 auto;
+        max-width: 34rem;
+        padding: 1rem 1rem 5rem;
+        background: var(--bg);
+        color: var(--text);
+        font:
+          1rem/1.45 system-ui,
+          sans-serif;
+      }
+      h1 {
+        margin: 0.25rem 0 1rem;
+        font-size: 1.4rem;
+      }
+      h2 {
+        margin: 1.75rem 0 0.5rem;
+        font-size: 1.05rem;
+      }
+      p {
+        margin: 0.4rem 0;
+      }
+      .dim {
+        color: var(--dim);
+        font-size: 0.9rem;
+      }
+      button,
+      input {
+        min-height: 2.9rem;
+        padding: 0 0.9rem;
+        border: 1px solid var(--line);
+        border-radius: 0.6rem;
+        background: var(--card);
+        color: inherit;
+        font: inherit;
+      }
+      input {
+        width: 100%;
+        min-width: 0;
+      }
+      :focus-visible {
+        outline: 3px solid var(--accent);
+        outline-offset: 2px;
+      }
+      button.main {
+        border-color: var(--accent);
+        background: var(--accent);
+        color: var(--on-accent);
+        font-weight: 600;
+      }
+      button.danger {
+        color: var(--danger);
+      }
+      button:disabled {
+        opacity: 0.55;
+      }
+      form {
+        display: flex;
+        gap: 0.5rem;
+      }
+      form button {
+        flex: none;
+      }
+      .modes {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.5rem;
+      }
+      .modes button {
+        min-height: 4.4rem;
+        padding: 0.5rem;
+      }
+      .modes button[aria-pressed='true'] {
+        border-color: var(--accent);
+        background: var(--accent);
+        color: var(--on-accent);
+        font-weight: 600;
+      }
+      ul {
+        margin: 0.5rem 0 0;
+        padding: 0;
+        list-style: none;
+        border-radius: 0.6rem;
+        background: var(--card);
+      }
+      li {
+        display: flex;
+        align-items: center;
+        gap: 0.7rem;
+        padding: 0.5rem 0.7rem;
+      }
+      li + li {
+        border-top: 1px solid var(--line);
+      }
+      li img,
+      li i {
+        flex: none;
+        width: 2.4rem;
+        height: 2.4rem;
+        border-radius: 50%;
+        background: var(--line);
+      }
+      li span {
+        flex: 1;
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      #status {
+        position: fixed;
+        right: 1rem;
+        bottom: 1rem;
+        left: 1rem;
+        max-width: 32rem;
+        margin: 0 auto;
+        padding: 0.8rem 1rem;
+        border-radius: 0.6rem;
+        background: var(--text);
+        color: var(--bg);
+      }
+    </style>
+  </head>
+  <body>
+    <h1>YouTube trên TV</h1>
+
+    <section id="login" hidden>
+      <p id="login-label"></p>
+      <form id="login-form">
+        <input
+          id="login-input"
+          inputmode="numeric"
+          autocomplete="off"
+          aria-labelledby="login-label"
+          required
+        />
+        <button class="main">Tiếp tục</button>
+      </form>
+    </section>
+
+    <main id="main" hidden>
+      <div class="modes" role="group" aria-label="Chế độ">
+        <button id="mode-original" type="button">YouTube AdFree gốc</button>
+        <button id="mode-whitelist" type="button">Chỉ kênh được duyệt</button>
+      </div>
+      <p class="dim" id="mode-note"></p>
+
+      <h2>Thêm kênh</h2>
+      <form id="search-form">
+        <input
+          id="search-input"
+          type="search"
+          placeholder="Tên kênh hoặc dán link"
+          aria-label="Tên kênh hoặc link YouTube"
+          required
+        />
+        <button id="search-button" class="main">Tìm</button>
+      </form>
+      <ul id="results" hidden></ul>
+
+      <h2 id="channels-title">Kênh được duyệt</h2>
+      <p class="dim" id="channels-empty">Chưa có kênh nào.</p>
+      <ul id="channels"></ul>
+
+      <section id="recent-section">
+        <h2>Vừa mở trên TV</h2>
+        <ul id="recent"></ul>
+      </section>
+
+      <h2>Mã PIN</h2>
+      <p class="dim" id="pin-note"></p>
+      <form id="pin-form">
+        <input
+          id="pin-input"
+          inputmode="numeric"
+          autocomplete="off"
+          pattern="[0-9]{4,8}"
+          placeholder="4 đến 8 chữ số"
+          aria-label="Mã PIN mới"
+          required
+        />
+        <button>Lưu PIN</button>
+      </form>
+      <p>
+        <button id="pin-remove" class="danger" type="button">Bỏ PIN</button>
+      </p>
+    </main>
+
+    <div id="status" role="status" hidden></div>
+
+    <script>
+      (function () {
+        var MESSAGES = {
+          code: 'Mã không đúng. Xem lại mã trên TV.',
+          'pin-wrong': 'PIN không đúng.',
+          'pin-format': 'PIN phải có 4 đến 8 chữ số.',
+          locked: 'Nhập sai quá nhiều lần. Đóng rồi mở lại màn hình trên TV.',
+          closed: 'Màn hình thiết lập trên TV đã đóng. Hãy mở lại.',
+          timeout: 'TV không trả lời. Thử tìm lại.',
+          youtube: 'YouTube không trả lời. Thử lại sau ít phút.',
+          full: 'Danh sách đã đủ 200 kênh.'
+        };
+        var code = location.hash.slice(1);
+        var pin = '';
+        var state = null;
+        var results = null;
+        var asking = '';
+        var statusTimer;
+
+        function $(id) {
+          return document.getElementById(id);
+        }
+
+        function say(text) {
+          clearTimeout(statusTimer);
+          $('status').textContent = text;
+          $('status').hidden = false;
+          statusTimer = setTimeout(function () {
+            $('status').hidden = true;
+          }, 4000);
+        }
+
+        function call(path, body) {
+          return fetch('/api/' + path, {
+            method: body ? 'POST' : 'GET',
+            headers: { 'X-Code': code, 'X-Pin': pin },
+            body: body && JSON.stringify(body)
+          }).then(
+            function (response) {
+              return response.json().then(function (data) {
+                if (response.ok) return data;
+                if (data.error === 'code') ask('code');
+                if (/^pin(-wrong)?$/.test(data.error)) ask('pin');
+                throw data.error;
+              });
+            },
+            function () {
+              throw 'closed';
+            }
+          );
+        }
+
+        function fail(error) {
+          if (error === 'pin' || (error === 'code' && !code)) return;
+          say(MESSAGES[error] || 'Có lỗi, hãy thử lại.');
+        }
+
+        function ask(what) {
+          asking = what;
+          $('login-label').textContent =
+            what === 'pin' ? 'Nhập mã PIN' : 'Nhập mã 6 số đang hiện trên TV';
+          $('login-input').value = '';
+          $('login-input').type = what === 'pin' ? 'password' : 'text';
+          $('login').hidden = false;
+          $('main').hidden = true;
+          $('login-input').focus();
+        }
+
+        function isListed(channel) {
+          return state.channels.some(function (other) {
+            return other.id === channel.id;
+          });
+        }
+
+        function fill(list, channels, listed) {
+          list.textContent = '';
+          channels.forEach(function (channel) {
+            var row = document.createElement('li');
+            var picture = document.createElement(channel.avatar ? 'img' : 'i');
+            if (channel.avatar) {
+              picture.alt = '';
+              picture.src = channel.avatar;
+            }
+            var name = document.createElement('span');
+            name.textContent = channel.name;
+            var button = document.createElement('button');
+            button.type = 'button';
+            if (listed) {
+              button.textContent = 'Xoá';
+              button.className = 'danger';
+              button.setAttribute('aria-label', 'Xoá ' + channel.name);
+              button.onclick = function () {
+                change('remove', { id: channel.id }, 'Đã xoá ' + channel.name);
+              };
+            } else if (isListed(channel)) {
+              button.textContent = 'Đã thêm';
+              button.disabled = true;
+            } else {
+              button.textContent = 'Thêm';
+              button.setAttribute('aria-label', 'Thêm ' + channel.name);
+              button.onclick = function () {
+                change('add', channel, 'Đã thêm ' + channel.name);
+              };
+            }
+            row.appendChild(picture);
+            row.appendChild(name);
+            row.appendChild(button);
+            list.appendChild(row);
+          });
+        }
+
+        function show(next) {
+          state = next;
+          var whitelist = state.mode === 'whitelist';
+          $('login').hidden = true;
+          $('main').hidden = false;
+          $('mode-original').setAttribute('aria-pressed', String(!whitelist));
+          $('mode-whitelist').setAttribute('aria-pressed', String(whitelist));
+          $('mode-note').textContent = !whitelist
+            ? 'Xem mọi kênh, chỉ bỏ quảng cáo.'
+            : state.channels.length
+              ? 'TV chỉ hiện và phát các kênh bên dưới.'
+              : 'Danh sách đang trống nên TV sẽ không phát được video nào.';
+          $('channels-title').textContent =
+            'Kênh được duyệt (' + state.channels.length + ')';
+          $('channels-empty').hidden = state.channels.length > 0;
+          $('channels').hidden = !state.channels.length;
+          fill($('channels'), state.channels, true);
+          var recent = state.recent.filter(function (channel) {
+            return !isListed(channel);
+          });
+          $('recent-section').hidden = !recent.length;
+          fill($('recent'), recent);
+          if (results) fill($('results'), results);
+          $('pin-note').textContent = state.hasPin
+            ? 'Đang bật: phải nhập PIN mới chỉnh được.'
+            : 'Chưa đặt. Nên đặt để trẻ không tự đổi chế độ bằng điện thoại.';
+          $('pin-remove').hidden = !state.hasPin;
+        }
+
+        function change(action, body, message) {
+          return call(action, body).then(function (next) {
+            show(next);
+            say(message);
+          }, fail);
+        }
+
+        function load() {
+          return call('state').then(show, fail);
+        }
+
+        $('login-form').onsubmit = function (event) {
+          event.preventDefault();
+          var value = $('login-input').value.trim();
+          if (asking === 'pin') pin = value;
+          else code = value;
+          load();
+        };
+        $('mode-original').onclick = function () {
+          change('mode', { mode: 'original' }, 'Đã chọn YouTube AdFree gốc');
+        };
+        $('mode-whitelist').onclick = function () {
+          change('mode', { mode: 'whitelist' }, 'Đã chọn chỉ kênh được duyệt');
+        };
+        $('search-form').onsubmit = function (event) {
+          event.preventDefault();
+          $('search-button').disabled = true;
+          $('search-button').textContent = 'Đang tìm';
+          call('search?q=' + encodeURIComponent($('search-input').value))
+            .then(function (data) {
+              results = data.results;
+              $('results').hidden = !results.length;
+              fill($('results'), results);
+              if (!results.length) say('Không tìm thấy kênh nào.');
+            })
+            .catch(fail)
+            .then(function () {
+              $('search-button').disabled = false;
+              $('search-button').textContent = 'Tìm';
+            });
+        };
+        $('pin-form').onsubmit = function (event) {
+          event.preventDefault();
+          var next = $('pin-input').value.trim();
+          call('pin', { pin: next }).then(function (data) {
+            pin = next;
+            $('pin-input').value = '';
+            show(data);
+            say('Đã lưu PIN');
+          }, fail);
+        };
+        $('pin-remove').onclick = function () {
+          change('pin', { pin: '' }, 'Đã bỏ PIN');
+        };
+
+        if (code) load();
+        else ask('code');
+      })();
+    </script>
+  </body>
+</html>
