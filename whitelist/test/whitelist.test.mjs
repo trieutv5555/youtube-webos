@@ -80,9 +80,14 @@ function open(code, { mode, rows, limit, watched, launchParams } = {}) {
       this.children.push(child);
     },
     removeChild() {},
-    addEventListener() {}
+    addEventListener() {},
+    classList: { contains: () => false }
   });
   const context = vm.createContext({
+    MutationObserver: class {
+      observe() {}
+      disconnect() {}
+    },
     console: { info() {}, warn() {}, error() {}, log() {}, debug() {} },
     setTimeout: () => 0,
     clearTimeout() {},
@@ -98,6 +103,7 @@ function open(code, { mode, rows, limit, watched, launchParams } = {}) {
     document: {
       body: element(),
       createElement: element,
+      createTextNode: element,
       querySelector: () => null,
       querySelectorAll: () => [],
       addEventListener() {}

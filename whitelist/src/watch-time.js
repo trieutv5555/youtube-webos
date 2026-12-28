@@ -7,6 +7,7 @@
 import { getState, parseUnfiltered } from './filter.js';
 import { hideLock, isLocked, showLock } from './lock-screen.js';
 import { showNotification } from './notification.js';
+import { showTimeLeft } from './time-label.js';
 
 const STORAGE_KEY = 'ytaf-watch-time';
 const TICK = 1000;
@@ -180,6 +181,7 @@ export function update() {
     hideLock();
     resumeVideos();
   }
+  showTimeLeft(isOver ? 0 : Math.ceil(getTimeLeft() / 60000));
 }
 
 let last = Date.now();
