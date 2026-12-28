@@ -54,9 +54,8 @@ Không cần xoá file cũ, kho tự xoá.
 
 1. Thoát hẳn rồi mở lại **Homebrew Channel**.
 2. Chọn **YouTube AdFree Whitelist**, bấm **Update**. Đừng chọn **YouTube AdFree** của tác giả, bản đó sẽ đè mất whitelist.
-3. Rút điện TV 1 phút rồi cắm lại.
-4. Mở YouTube, bấm nút xanh lá trên remote. Dòng cuối menu phải ghi đúng số phiên bản mới.
-5. Thử trang chủ, mở một video, xem gợi ý có đúng kênh đó không.
+3. Mở YouTube, bấm nút xanh lá trên remote. Dòng cuối menu phải ghi đúng số phiên bản mới. Nếu vẫn là số cũ, rút điện TV 1 phút rồi cắm lại.
+4. Thử trang chủ, mở một video, xem gợi ý có đúng kênh đó không.
 
 Danh sách kênh vẫn còn. Nếu mất, mở app **YouTube Whitelist** rồi bấm OK, không cần thêm lại từ đầu.
 
