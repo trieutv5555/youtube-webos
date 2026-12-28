@@ -3,7 +3,7 @@
   "description": "Whitelist mode added to YouTube AdFree without changing its code",
   "private": true,
   "license": "GPL-3.0-only",
-  "revision": 3,
+  "revision": 4,
   "scripts": {
     "bundle": "webpack --mode=production",
     "test": "node --test test/*.test.mjs",

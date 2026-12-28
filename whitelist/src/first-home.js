@@ -13,20 +13,12 @@
  * Both found by aktiwers (webosbrew/youtube-webos#488) and foxi69.
  */
 import { filterResponse, isWhitelistMode } from './filter.js';
+import { findCommandRunner, reloadPage } from './page.js';
 
 function wasHomeRequested() {
   return window.performance
     .getEntriesByType('resource')
     .some(({ name }) => name.includes('/youtubei/v1/browse'));
-}
-
-/** The object that runs YouTube's commands, once its code is there. */
-function findCommandRunner() {
-  for (const key in window._yttv) {
-    const instance = window._yttv[key]?.instance;
-    if (typeof instance?.resolveCommand === 'function') return instance;
-  }
-  return null;
 }
 
 function reloadDrawnHome() {
@@ -44,7 +36,7 @@ function reloadDrawnHome() {
     observer.disconnect();
     if (page[0] !== 'WEB_PAGE_TYPE_BROWSE') return;
     console.info('[whitelist] Loading the home page again');
-    runner.resolveCommand({ signalAction: { signal: 'SOFT_RELOAD_PAGE' } });
+    reloadPage(runner);
   }
 
   observer.observe(document.body, {
