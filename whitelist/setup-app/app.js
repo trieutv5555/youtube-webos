@@ -1,3 +1,4 @@
+/* eslint-disable -- ES5, runs on the TV as it is */
 /**
  * Shows how to connect a phone, keeps the whitelist, and hands it to the
  * YouTube app when that is opened from here.

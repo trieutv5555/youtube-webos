@@ -1,3 +1,4 @@
+/* eslint-disable -- ES5, runs on the TV as it is */
 /**
  * Finds channels on YouTube. ES5 only, for Node.js 0.12.
  */

@@ -1,0 +1,28 @@
+{
+  "name": "youtube-adfree-whitelist",
+  "description": "Whitelist mode added to YouTube AdFree without changing its code",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "revision": 1,
+  "scripts": {
+    "bundle": "webpack --mode=production",
+    "test": "node --test test/*.test.mjs",
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.29.21",
+    "@babel/plugin-transform-runtime": "^7.29.20",
+    "@babel/preset-env": "^7.29.20",
+    "@webos-tools/cli": "^3.2.6",
+    "babel-loader": "^10.1.1",
+    "babel-plugin-polyfill-corejs3": "^0.14.2",
+    "terser-webpack-plugin": "^5.6.1",
+    "webpack": "^5.114.4",
+    "webpack-cli": "^8.0.0"
+  },
+  "dependencies": {
+    "@babel/runtime-corejs3": "^7.29.20",
+    "core-js-pure": "^3.52.0",
+    "qrcode-generator": "^2.0.4"
+  }
+}

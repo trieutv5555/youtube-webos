@@ -1,10 +1,5 @@
 const CONTENT_INTENT_REGEX = /^.+(?=Content)/g;
 
-/** Start of the URL hash that carries a list from the setup app. */
-export const WHITELIST_HASH = '#/?ytaf_whitelist=';
-/** Start of the window name that carries it as well. */
-export const WHITELIST_NAME = 'ytaf-whitelist:';
-
 export function extractLaunchParams() {
   if (window.launchParams) {
     return JSON.parse(window.launchParams);
@@ -39,7 +34,7 @@ export function handleLaunch(params) {
   // parameter do not respect "handlesRelaunch" appinfo option. We still
   // fallback to "contentTarget" if our custom param is not specified.
   //
-  let { target, contentTarget = target, ytafWhitelist } = params;
+  let { target, contentTarget = target } = params;
 
   /** TODO: Handle google assistant
    * Sample: {contentTarget: "v=v=<ID>", storeCaller: "voice", subReason: "voiceAgent", voiceEngine: "googleAssistant"}
@@ -87,12 +82,6 @@ export function handleLaunch(params) {
     }
     default: {
       console.info('Default launch');
-      if (ytafWhitelist) {
-        const list = JSON.stringify(ytafWhitelist);
-        ytURL.hash = WHITELIST_HASH + encodeURIComponent(list);
-        // YouTube's code may change the hash before ours gets to read it.
-        window.name = WHITELIST_NAME + list;
-      }
     }
   }
 

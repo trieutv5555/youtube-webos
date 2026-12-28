@@ -1,3 +1,4 @@
+/* global window */
 /**
  * The home page of the whitelist mode: one row of videos per listed channel,
  * instead of YouTube's recommendations.
@@ -13,7 +14,7 @@ import {
   readTile,
   setRows,
   textOf
-} from './whitelist.js';
+} from './filter.js';
 
 const STORAGE_KEY = 'ytaf-whitelist-rows';
 const OLD_STORAGE_KEY = 'ytaf-whitelist-home';

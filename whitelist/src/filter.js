@@ -1,3 +1,4 @@
+/* global window */
 /**
  * Whitelist mode: only the channels in the list are shown and played.
  * In the other mode, "original", nothing in the app changes.
@@ -13,7 +14,7 @@
  *    listed is marked unplayable there, however the video was opened.
  */
 
-import { WHITELIST_HASH, WHITELIST_NAME } from './utils';
+import { WHITELIST_HASH, WHITELIST_NAME } from './handover.js';
 
 const STORAGE_KEY = 'ytaf-whitelist';
 const CHANNEL_ID = /^UC[\w-]{22}$/;
@@ -111,7 +112,7 @@ function parseList(text) {
  *
  * It can come by several ways, as not all of them work on all TVs: in the
  * launch event, in `window.launchParams`, which webOS sets in every page of the
- * app, and in the window's name and the URL's hash, set by index.js.
+ * app, and in the window's name and the URL's hash, set by start.js.
  * @param {unknown} [detail] of a launch event
  * @returns {boolean} whether there was a new list
  */
@@ -433,7 +434,7 @@ function checkPlayerResponse(response) {
 }
 
 /**
- * The rows made in whitelist-home.js.
+ * The rows made in home.js.
  * @type {{
  *   getHomeShelves: () => any[],
  *   continueRow: (list: any) => any,

@@ -18,8 +18,6 @@ import './hooks/json-stringify';
 import './shorts.js';
 import './sponsorblock.js';
 import './ui.js';
-import './whitelist-launch.js';
-import './whitelist-first-home.js';
 import './font-fix.css';
 import './thumbnail-quality';
 import './screensaver-fix';

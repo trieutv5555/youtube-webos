@@ -1,3 +1,4 @@
+/* eslint-disable -- ES5, runs on the TV as it is */
 /**
  * Lets a phone on the same network edit the whitelist.
  *

@@ -1,9 +1,10 @@
+/* global window, document, MutationObserver */
 /**
  * Applies the whitelist to the first home page as well.
  *
  * The TV injects this script about three seconds after the page starts. By
  * then an inline script of YouTube's has asked for the home page and parsed it
- * with the native JSON.parse, so the hook in whitelist.js never sees it. The
+ * with the native JSON.parse, so the hook in filter.js never sees it. The
  * answer waits in `window.pendingEarlyBrowse` until the app takes it.
  *
  * When the page comes from the cache, the home page may even be drawn before
@@ -11,8 +12,7 @@
  *
  * Both found by aktiwers (webosbrew/youtube-webos#488) and foxi69.
  */
-import { ResolveCommandRegistry } from './app_api/index';
-import { filterResponse, isWhitelistMode } from './whitelist.js';
+import { filterResponse, isWhitelistMode } from './filter.js';
 
 function wasHomeRequested() {
   return window.performance
@@ -20,8 +20,21 @@ function wasHomeRequested() {
     .some(({ name }) => name.includes('/youtubei/v1/browse'));
 }
 
-async function reloadDrawnHome() {
-  const registry = await ResolveCommandRegistry.getInstance();
+/** The object that runs YouTube's commands, once its code is there. */
+function findCommandRunner() {
+  for (const key in window._yttv) {
+    const instance = window._yttv[key]?.instance;
+    if (typeof instance?.resolveCommand === 'function') return instance;
+  }
+  return null;
+}
+
+function reloadDrawnHome() {
+  const runner = findCommandRunner();
+  if (!runner) {
+    setTimeout(reloadDrawnHome, 50);
+    return;
+  }
   const observer = new MutationObserver(check);
 
   function check() {
@@ -31,7 +44,7 @@ async function reloadDrawnHome() {
     observer.disconnect();
     if (page[0] !== 'WEB_PAGE_TYPE_BROWSE') return;
     console.info('[whitelist] Loading the home page again');
-    registry.dispatchCommand({ signalAction: { signal: 'SOFT_RELOAD_PAGE' } });
+    runner.resolveCommand({ signalAction: { signal: 'SOFT_RELOAD_PAGE' } });
   }
 
   observer.observe(document.body, {

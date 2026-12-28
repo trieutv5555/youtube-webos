@@ -1,13 +1,14 @@
-/*global __YTAF_VERSION__*/
+/* global window, document */
+/*global __VERSION__*/
 /** Applies the list the setup app sends, and shows which one is in use. */
-import { showNotification } from './ui.js';
 import {
   getState,
   isWhitelistMode,
   receiveList,
   startedWithList
-} from './whitelist.js';
-import { refreshHome } from './whitelist-home.js';
+} from './filter.js';
+import { refreshHome } from './home.js';
+import { showNotification } from './notification.js';
 
 const MAX_WAIT_FOR_HOME = 10000;
 
@@ -38,8 +39,6 @@ function applyNewList(detail) {
   return true;
 }
 
-// Listened for here because userScript.ts only gets to its own listener once
-// the player is there.
 document.addEventListener(
   'webOSRelaunch',
   (evt) => {
@@ -58,15 +57,22 @@ document.addEventListener('visibilitychange', () => {
 
 const note = document.createElement('div');
 note.className = 'ytaf-ui-sponsor';
-document.querySelector('.ytaf-ui-container').appendChild(note);
+
+/** Adds the note to the options of YouTube AdFree, if they are still there. */
+function addNote(triesLeft) {
+  const options = document.querySelector('.ytaf-ui-container');
+  if (options) options.appendChild(note);
+  else if (triesLeft) setTimeout(addNote, 1000, triesLeft - 1);
+}
 
 function updateNote() {
   const { time } = getState();
   const received = time
     ? `nhận lúc ${new Date(time).toLocaleString('vi-VN')}`
     : 'chưa nhận danh sách nào';
-  note.textContent = `Bản ${__YTAF_VERSION__} - ${describeList()} (${received}). Mở app YouTube Whitelist để đổi.`;
+  note.textContent = `Bản ${__VERSION__} - ${describeList()} (${received}). Mở app YouTube Whitelist để đổi.`;
 }
 
 updateNote();
+addNote(30);
 if (startedWithList) showNotification(`Đã áp dụng: ${describeList()}`);

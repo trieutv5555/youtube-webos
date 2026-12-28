@@ -1,6 +1,6 @@
 {
   "name": "youtube-webos",
-  "version": "0.6.4",
+  "version": "0.5.3",
   "description": "Ad-free YouTube app for webOS",
   "type": "module",
   "main": "index.js",
@@ -11,7 +11,6 @@
     "deploy": "node tools/deploy.js",
     "inspect": "ares-inspect youtube.leanback.v4",
     "launch": "ares-launch youtube.leanback.v4",
-    "package:setup": "node tools/pack-setup.cjs",
     "manifest": "node tools/gen-manifest.cjs youtube.leanback.v4.manifest.json",
     "prepare": "husky",
     "test:compat": "es-check",
@@ -27,7 +26,6 @@
   "dependencies": {
     "@babel/runtime-corejs3": "^7.29.2",
     "core-js-pure": "^3.49.0",
-    "qrcode-generator": "^2.0.4",
     "regenerator-runtime": "^0.14.1",
     "tiny-sha256": "^1.0.2",
     "whatwg-fetch": "^3.6.20"
