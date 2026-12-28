@@ -8,11 +8,7 @@ Thêm chế độ "chỉ kênh được duyệt" vào YouTube AdFree **mà khôn
 
 ## Khi tác giả ra bản mới
 
-1. Trong repo trên GitHub, bấm **Sync fork**, rồi **Update branch**.
-2. Chờ workflow **YouTube AdFree Whitelist** trong tab Actions chạy xong, tải `youtube_adfree_whitelist` về và giải nén.
-3. Tải file `youtube.leanback.v4_..._all.ipk` lên [kho homebrew](https://github.com/trieutv5555/homebrew).
-
-Số phiên bản tự tăng theo bản của tác giả: 0.5.3 thành `1.503.x`, 0.5.4 thành `1.504.x`. Khi sửa whitelist thì tăng `revision` trong `package.json`.
+Làm theo [HUONG-DAN-CAP-NHAT.md](HUONG-DAN-CAP-NHAT.md).
 
 ## Build trên máy
 
