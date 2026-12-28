@@ -9,6 +9,7 @@ import {
 } from './filter.js';
 import { refreshHome } from './home.js';
 import { showNotification } from './notification.js';
+import { describeTime, update as updateTime } from './watch-time.js';
 
 const MAX_WAIT_FOR_HOME = 10000;
 
@@ -23,11 +24,23 @@ function describeList() {
     : 'YouTube AdFree gốc';
 }
 
+/** What YouTube has to be loaded again for. */
+function getShown() {
+  const { mode, channels } = getState();
+  return JSON.stringify([mode, mode === 'whitelist' && channels]);
+}
+
 /** @returns {boolean} whether there was a new list */
 function applyNewList(detail) {
+  const before = getShown();
   if (!receiveList(detail)) return false;
 
+  updateTime();
   updateNote();
+  if (getShown() === before) {
+    showNotification(`Đang áp dụng: ${describeList()}, ${describeTime()}`);
+    return true;
+  }
   showNotification(`Đang áp dụng: ${describeList()}`);
   if (isWhitelistMode()) {
     // The home page is made of these, so have them ready.
@@ -70,9 +83,10 @@ function updateNote() {
   const received = time
     ? `nhận lúc ${new Date(time).toLocaleString('vi-VN')}`
     : 'chưa nhận danh sách nào';
-  note.textContent = `Bản ${__VERSION__} - ${describeList()} (${received}). Mở app YouTube Whitelist để đổi.`;
+  note.textContent = `Bản ${__VERSION__} - ${describeList()}, ${describeTime()} (${received}). Mở app YouTube Whitelist để đổi.`;
 }
 
 updateNote();
+setInterval(updateNote, 10000);
 addNote(30);
 if (startedWithList) showNotification(`Đã áp dụng: ${describeList()}`);

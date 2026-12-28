@@ -34,6 +34,19 @@
     return { mode: 'original', channels: [] };
   }
 
+  /** As getDay() in src/watch-time.js. */
+  function getDay() {
+    var date = new Date();
+    function twoDigits(number) {
+      return ('0' + number).slice(-2);
+    }
+    return [
+      date.getFullYear(),
+      twoDigits(date.getMonth() + 1),
+      twoDigits(date.getDate())
+    ].join('-');
+  }
+
   function callLuna(uri, params, onAnswer, isSubscription) {
     var Bridge = window.PalmServiceBridge || window.WebOSServiceBridge;
     if (!Bridge) return null;
@@ -103,7 +116,7 @@
       var address = 'http://' + connection.address + ':' + connection.port;
       addQrCode(address + '/#' + connection.code);
       if (hasList) {
-        add('p', 'Không cần quét lại. Chỉ quét khi muốn đổi kênh.');
+        add('p', 'Chỉ quét lại khi muốn đổi kênh hoặc giờ xem.');
       } else {
         add('p', 'Dùng điện thoại chung Wi-Fi với TV để quét mã QR.');
       }
@@ -119,6 +132,9 @@
         ? 'Chế độ: chỉ kênh được duyệt (' + state.channels.length + ' kênh)'
         : 'Chế độ: YouTube AdFree gốc'
     );
+    if (state.limit) {
+      add('p', 'Giờ xem: ' + state.limit.minutes + ' phút mỗi ngày');
+    }
     add('button', 'Mở YouTube').onclick = openYouTube;
     add(
       'p',
@@ -144,6 +160,14 @@
         return { id: channel.id, name: channel.name };
       })
     };
+    if (state.limit) {
+      whitelist.limit = {
+        minutes: state.limit.minutes,
+        extra: state.limit.extra,
+        // Its hash, to give more time with the remote.
+        pin: state.pin
+      };
+    }
     callLuna(
       'luna://com.webos.applicationManager/launch',
       { id: YOUTUBE_APP, params: { ytafWhitelist: whitelist } },
@@ -219,7 +243,7 @@
     problem = '';
     session = callLuna(
       SERVICE + 'session',
-      { subscribe: true, state: state },
+      { subscribe: true, state: state, today: getDay() },
       handleEvent,
       true
     );

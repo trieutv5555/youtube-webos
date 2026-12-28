@@ -115,6 +115,11 @@
         color: var(--on-accent);
         font-weight: 600;
       }
+      .extras {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.5rem;
+      }
       ul {
         margin: 0.5rem 0 0;
         padding: 0;
@@ -200,6 +205,36 @@
       <p class="dim" id="channels-empty">Chưa có kênh nào.</p>
       <ul id="channels"></ul>
 
+      <h2>Giờ xem mỗi ngày</h2>
+      <p class="dim" id="limit-note"></p>
+      <form id="limit-form">
+        <input
+          id="limit-input"
+          type="number"
+          inputmode="numeric"
+          min="1"
+          max="1440"
+          placeholder="Số phút, ví dụ 30"
+          aria-label="Số phút được xem mỗi ngày"
+          required
+        />
+        <button>Lưu giờ xem</button>
+      </form>
+      <p>
+        <button id="limit-remove" class="danger" type="button">
+          Bỏ giới hạn
+        </button>
+      </p>
+      <div id="extra">
+        <p id="extra-note"></p>
+        <div class="extras" role="group" aria-labelledby="extra-note">
+          <button type="button" data-minutes="10">+10 phút</button>
+          <button type="button" data-minutes="15">+15 phút</button>
+          <button type="button" data-minutes="30">+30 phút</button>
+          <button type="button" data-minutes="60">+60 phút</button>
+        </div>
+      </div>
+
       <h2>Mã PIN</h2>
       <p class="dim" id="pin-note"></p>
       <form id="pin-form">
@@ -226,6 +261,7 @@
         var MESSAGES = {
           code: 'Mã không đúng. Xem lại mã trên TV.',
           'pin-wrong': 'PIN không đúng.',
+          minutes: 'Số phút phải từ 1 đến 1440.',
           'pin-format': 'PIN phải có 4 đến 8 chữ số.',
           locked: 'Nhập sai quá nhiều lần. Đóng rồi mở lại app trên TV.',
           closed: 'App YouTube Whitelist trên TV đã đóng. Hãy mở lại.',
@@ -352,9 +388,23 @@
           $('channels').hidden = !state.channels.length;
           fill($('channels'), state.channels, true);
           if (results) fill($('results'), results);
+          $('limit-note').textContent = !state.minutes
+            ? 'Chưa giới hạn. Chỉ tính lúc video đang phát.'
+            : 'Đang đặt ' +
+              state.minutes +
+              ' phút mỗi ngày, chỉ tính lúc video đang phát.' +
+              (state.hasPin
+                ? ''
+                : ' Hãy đặt mã PIN bên dưới, nếu không trẻ có thể tự thêm giờ.');
+          $('limit-remove').hidden = !state.minutes;
+          $('extra').hidden = !state.minutes;
+          $('extra-note').textContent =
+            'Cho xem thêm hôm nay' +
+            (state.extra ? ' (đã thêm ' + state.extra + ' phút)' : '') +
+            '. Bấm là TV cộng giờ và mở YouTube ngay.';
           $('pin-note').textContent = state.hasPin
-            ? 'Đang bật: phải nhập PIN mới chỉnh được.'
-            : 'Chưa đặt. Nên đặt để trẻ không tự đổi chế độ bằng điện thoại.';
+            ? 'Đang bật: phải nhập PIN mới chỉnh được. Dùng PIN này để cho xem thêm bằng remote khi hết giờ.'
+            : 'Chưa đặt. Nên đặt để trẻ không tự đổi cài đặt bằng điện thoại.';
           $('pin-remove').hidden = !state.hasPin;
         }
 
@@ -402,6 +452,39 @@
               $('search-button').textContent = 'Tìm';
             });
         };
+        $('limit-form').onsubmit = function (event) {
+          event.preventDefault();
+          var minutes = Number($('limit-input').value);
+          call('limit', { minutes: minutes }).then(function (data) {
+            $('limit-input').value = '';
+            show(data);
+            say('Đã lưu. Bấm "Mở YouTube" ở trên để áp dụng.');
+          }, fail);
+        };
+        $('limit-remove').onclick = function () {
+          change(
+            'limit',
+            { minutes: 0 },
+            'Đã bỏ giới hạn. Bấm "Mở YouTube" ở trên để áp dụng.'
+          );
+        };
+        Array.prototype.forEach.call(
+          document.querySelectorAll('[data-minutes]'),
+          function (button) {
+            button.onclick = function () {
+              var minutes = Number(button.getAttribute('data-minutes'));
+              call('extra', { minutes: minutes })
+                .then(function (data) {
+                  show(data);
+                  return call('open', {});
+                })
+                .then(function () {
+                  say('Đã thêm ' + minutes + ' phút, đang mở YouTube trên TV');
+                })
+                .catch(fail);
+            };
+          }
+        );
         $('pin-form').onsubmit = function (event) {
           event.preventDefault();
           var next = $('pin-input').value.trim();
@@ -409,7 +492,7 @@
             pin = next;
             $('pin-input').value = '';
             show(data);
-            say('Đã lưu PIN');
+            say('Đã lưu PIN. Bấm "Mở YouTube" ở trên để áp dụng.');
           }, fail);
         };
         $('pin-remove').onclick = function () {

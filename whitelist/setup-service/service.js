@@ -22,6 +22,7 @@ var PORTS_TO_TRY = 10;
 var MAX_BODY = 10000;
 var MAX_CHANNELS = 200;
 var MAX_FAILURES = 10;
+var MAX_MINUTES = 1440;
 var FETCH_TIMEOUT = 12000;
 var CHANNEL_ID = /^UC[\w-]{22}$/;
 var AVATAR_URL =
@@ -53,11 +54,27 @@ function toChannels(list) {
     : [];
 }
 
+function toMinutes(value) {
+  var minutes = Number(value);
+  return minutes >= 1 && minutes <= MAX_MINUTES ? Math.round(minutes) : 0;
+}
+
 function toState(value) {
   var state = {
     mode: value && value.mode === 'whitelist' ? 'whitelist' : 'original',
     channels: toChannels(value && value.channels)
   };
+  var limit = value && value.limit;
+  if (limit && toMinutes(limit.minutes)) {
+    state.limit = { minutes: toMinutes(limit.minutes) };
+    var extra = limit.extra;
+    if (extra && typeof extra.day === 'string' && toMinutes(extra.minutes)) {
+      state.limit.extra = {
+        day: extra.day,
+        minutes: toMinutes(extra.minutes)
+      };
+    }
+  }
   var pin = value && value.pin;
   if (pin && typeof pin.salt === 'string' && typeof pin.hash === 'string') {
     state.pin = { salt: pin.salt, hash: pin.hash };
@@ -119,8 +136,16 @@ function checkAccess(request) {
   }
 }
 
+/** Minutes given today on top of the daily ones. */
+function getExtra() {
+  var extra = session.state.limit && session.state.limit.extra;
+  return extra && extra.day === session.today ? extra.minutes : 0;
+}
+
 function describeState() {
   return {
+    minutes: session.state.limit ? session.state.limit.minutes : 0,
+    extra: getExtra(),
     mode: session.state.mode,
     channels: session.state.channels,
     hasPin: !!session.state.pin
@@ -144,6 +169,24 @@ var actions = {
     session.state.channels = session.state.channels.filter(function (other) {
       return other.id !== body.id;
     });
+  },
+  limit: function (body) {
+    if (!body.minutes) {
+      delete session.state.limit;
+      return;
+    }
+    var minutes = toMinutes(body.minutes);
+    if (!minutes) throw new HttpError(400, 'minutes');
+    var limit = session.state.limit || (session.state.limit = {});
+    limit.minutes = minutes;
+  },
+  extra: function (body) {
+    var minutes = toMinutes(body.minutes);
+    if (!minutes || !session.state.limit) throw new HttpError(400, 'minutes');
+    session.state.limit.extra = {
+      day: session.today,
+      minutes: Math.min(getExtra() + minutes, MAX_MINUTES)
+    };
   },
   open: function () {
     sendEvent('open');
@@ -256,7 +299,7 @@ function handleApi(request, response, target) {
   var name = target.pathname.replace('/api/', '');
   if (
     request.method !== 'POST' ||
-    ['mode', 'add', 'remove', 'pin', 'open'].indexOf(name) === -1
+    !Object.prototype.hasOwnProperty.call(actions, name)
   ) {
     throw new HttpError(404, 'unknown');
   }
@@ -345,6 +388,8 @@ function startSession(message) {
     failures: 0,
     connected: false,
     state: toState(payload.state),
+    // The day on the TV: this process may have another time zone.
+    today: String(payload.today),
     fetches: {},
     lastFetch: 0
   };

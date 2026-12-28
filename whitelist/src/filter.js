@@ -28,9 +28,18 @@ const MAX_REMEMBERED = 500;
 
 /** @typedef {{ id: string, name: string }} Channel */
 /**
+ * Minutes a day, and what a phone added for one day. See watch-time.js.
+ * @typedef {{
+ *   minutes: number,
+ *   extra?: { day: string, minutes: number },
+ *   pin?: { salt: string, hash: string }
+ * }} Limit
+ */
+/**
  * @typedef {{
  *   mode: 'original' | 'whitelist',
  *   channels: Channel[],
+ *   limit?: Limit,
  *   time?: number
  * }} WhitelistState
  */
@@ -56,6 +65,24 @@ function loadState() {
   return { mode: 'original', channels: [] };
 }
 
+/** @returns {Limit | undefined} */
+function toLimit(value) {
+  const minutes = Number(value?.minutes);
+  if (!(minutes > 0)) return undefined;
+  const { extra, pin } = value;
+  return {
+    minutes,
+    extra:
+      typeof extra?.day === 'string' && extra.minutes > 0
+        ? { day: extra.day, minutes: Number(extra.minutes) }
+        : undefined,
+    pin:
+      typeof pin?.salt === 'string' && typeof pin.hash === 'string'
+        ? { salt: pin.salt, hash: pin.hash }
+        : undefined
+  };
+}
+
 /**
  * Checks a list that came from outside.
  * @returns {WhitelistState | null}
@@ -66,6 +93,7 @@ function toState(value) {
     // When the setup app sent it.
     time: Number(value.time) || 0,
     mode: value.mode === 'whitelist' ? 'whitelist' : 'original',
+    limit: toLimit(value.limit),
     channels: value.channels.filter(
       (channel) =>
         CHANNEL_ID.test(channel?.id) && typeof channel.name === 'string'

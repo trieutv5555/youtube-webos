@@ -57,24 +57,36 @@ const player = (channelId, author) => ({
 const END = '/*whitelist end*/\n';
 
 /** Runs a script as a page of the app would, and gives its window. */
-function open(code, { mode, rows, launchParams } = {}) {
+function open(code, { mode, rows, limit, watched, launchParams } = {}) {
   const stored = {};
   if (mode) {
     stored['ytaf-whitelist'] = JSON.stringify({
       mode,
+      limit,
       channels: [{ id: GOOD, name: 'Good Kids' }]
     });
   }
   if (rows) stored['ytaf-whitelist-rows'] = JSON.stringify(rows);
+  if (watched) stored['ytaf-watch-time'] = JSON.stringify(watched);
   const storage = {
     getItem: (key) => stored[key] ?? null,
     setItem: (key, value) => (stored[key] = value),
     removeItem: (key) => delete stored[key]
   };
-  const element = () => ({ style: {}, appendChild() {}, removeChild() {} });
+  const element = () => ({
+    style: {},
+    children: [],
+    appendChild(child) {
+      this.children.push(child);
+    },
+    removeChild() {},
+    addEventListener() {}
+  });
   const context = vm.createContext({
     console: { info() {}, warn() {}, error() {}, log() {}, debug() {} },
     setTimeout: () => 0,
+    clearTimeout() {},
+    setInterval: () => 0,
     localStorage: storage,
     sessionStorage: storage,
     location: { hash: '#/', pathname: '/tv', search: '', href: '' },
@@ -87,12 +99,16 @@ function open(code, { mode, rows, launchParams } = {}) {
       body: element(),
       createElement: element,
       querySelector: () => null,
+      querySelectorAll: () => [],
       addEventListener() {}
     }
   });
   context.window = context;
   vm.runInContext(code, context);
   context.stored = stored;
+  const getText = ({ textContent = '', children }) =>
+    textContent + children.map(getText).join(' ');
+  context.isLocked = () => /Hết giờ xem/.test(getText(context.document.body));
   /** What YouTube's code gets for a response. */
   context.receive = (response) => {
     context.text = JSON.stringify(response);
@@ -222,4 +238,27 @@ test('the whitelist holds when the script of YouTube AdFree fails', () => {
     page.receive(player(OTHER, 'Other')).playabilityStatus.status,
     'UNPLAYABLE'
   );
+});
+
+test('the screen locks when the time of the day is up', () => {
+  const now = new Date();
+  const twoDigits = (number) => String(number).padStart(2, '0');
+  const today = `${now.getFullYear()}-${twoDigits(now.getMonth() + 1)}-${twoDigits(now.getDate())}`;
+  const isLocked = ({ limit, minutes, day = today, extra = 0 }) =>
+    open(bundle, {
+      mode: 'original',
+      limit,
+      watched: { day, used: minutes * 60000, extra }
+    }).isLocked();
+  const limit = { minutes: 30 };
+
+  assert.equal(isLocked({ minutes: 500 }), false);
+  assert.equal(isLocked({ limit, minutes: 29 }), false);
+  assert.equal(isLocked({ limit, minutes: 30 }), true);
+  assert.equal(isLocked({ limit, minutes: 30, day: '2020-01-01' }), false);
+  assert.equal(isLocked({ limit, minutes: 30, extra: 10 }), false);
+
+  const more = (day) => ({ ...limit, extra: { day, minutes: 10 } });
+  assert.equal(isLocked({ limit: more(today), minutes: 30 }), false);
+  assert.equal(isLocked({ limit: more('2020-01-01'), minutes: 30 }), true);
 });
